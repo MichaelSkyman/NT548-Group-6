@@ -199,5 +199,9 @@ Một buổi 4 giờ khoảng 1 USD; **bỏ quên cả tháng khoảng 175 USD**
 
 ## Tài liệu liên quan
 
+- [docs/README.md](docs/README.md): mục lục và trạng thái kiểm chứng
+- [backend/README.md](backend/README.md): API, cấu hình và kiểm thử backend
 - [backend/database/README.md](backend/database/README.md): database, migration, tài khoản admin
 - [frontend/README.md](frontend/README.md): chi tiết frontend
+- [charts/devops-app/README.md](charts/devops-app/README.md): Helm chart và values
+- [infra/README.md](infra/README.md): hạ tầng Terraform

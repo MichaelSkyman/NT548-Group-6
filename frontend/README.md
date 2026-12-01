@@ -113,7 +113,7 @@ frontend/
 
 ## Chạy frontend (dev)
 
-Yêu cầu Node.js 18+.
+Yêu cầu Node.js 20 (cùng phiên bản với CI và Dockerfile).
 
 ```bash
 cd frontend

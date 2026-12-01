@@ -14,7 +14,7 @@ Flask + PostgreSQL 15 cho mô hình Guest học/làm quiz tự do, Admin đăng 
 | `migrations/versions/` | Một chuỗi migration, có bước hòa giải schema backend cũ |
 | `seed.py` | Entry point tương thích, gọi chung seed; Admin phải cấu hình rõ |
 | `../compose.yaml` (từ repo root: `compose.yaml`) | PostgreSQL local và container CLI |
-| `../k8s/` (từ repo root: `k8s/`) | Bộ manifest chuẩn, namespace devops-app |
+| `../charts/devops-app/` (từ repo root: `charts/devops-app/`) | Helm chart triển khai, namespace devops-app |
 
 Các đường dẫn ở cột đầu tính từ `backend/` trừ nơi ghi rõ repo root.
 
@@ -122,29 +122,7 @@ Migration có transaction và advisory lock. Backup và thử trên bản sao tr
 
 ## RDS / EKS
 
-Dùng bộ manifest duy nhất tại **k8s/**, namespace **devops-app**. Bộ YAML devops-learning cũ đã được hợp nhất, không apply thêm lần nữa. Chưa deploy AWS trong lần rà soát này.
-
-1. RDS PostgreSQL private do infra/database.tf khai báo, database devops_learning. Dùng `terraform -chdir=infra output -raw rds_address` để lấy hostname. Thay hostname vào k8s/database-service.yaml và DB_HOST trong k8s/configmap.yaml; cấu hình mạng phải cho EKS tới RDS TCP 5432.
-2. Copy k8s/secrets.yaml thành k8s/secrets.local.yaml (gitignored), điền credential thật. Cùng image backend chứa Flask, CLI database và migrations. Production nên dùng tài khoản migration và runtime riêng với quyền phù hợp.
-3. Build/push image, thay image trong k8s/backend.yaml và k8s/migration_job.yaml bằng cùng tag:
-
-```powershell
-docker build -t YOUR_REGISTRY/nt548-backend:TAG backend
-docker push YOUR_REGISTRY/nt548-backend:TAG
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/database-service.yaml
-kubectl apply -f k8s/configmap.yaml
-kubectl apply -f k8s/secrets.local.yaml
-Invoke-WebRequest https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -OutFile "$env:TEMP\nt548-rds-ca.pem"
-kubectl create configmap rds-ca --from-file="global-bundle.pem=$env:TEMP\nt548-rds-ca.pem" -n devops-app
-kubectl apply -f k8s/migration_job.yaml
-kubectl wait --for=condition=complete --timeout=600s job/db-migrate -n devops-app
-kubectl logs job/db-migrate -n devops-app
-# Chỉ khi migration thành công:
-kubectl apply -f k8s/backend.yaml
-```
-
-Job chỉ migrate; seed và tạo Admin chạy riêng theo lựa chọn triển khai. Khi chạy lại Job, dùng tên mới cho release hoặc xóa Job đã hoàn tất theo hướng dẫn ở đầu manifest. initContainer kiểm tra DNS/TCP qua alias postgres; kết nối thật dùng endpoint RDS để TLS verify-full khớp hostname trên certificate. Backend và Job mount CA ở /certs. Không nội suy mật khẩu vào URL trong YAML.
+Triển khai ứng dụng bằng [Helm chart](../../charts/devops-app/README.md) và `scripts/deploy-eks.sh` theo [README gốc](../../README.md#3-triển-khai-lên-aws-eks). Script lấy endpoint RDS và image ECR từ Terraform, tạo Secret `app-secrets` và ConfigMap CA, rồi cài chart. Backend và migration Job dùng `DB_SSLMODE=verify-full` với hostname RDS và CA. Các manifest trong `k8s/legacy/` không dùng để deploy.
 
 Tham khảo: [Flask-SQLAlchemy Base](https://flask-sqlalchemy.palletsprojects.com/en/stable/models/), [SQLAlchemy URL](https://docs.sqlalchemy.org/en/20/core/engines.html), [Alembic](https://alembic.sqlalchemy.org/en/latest/tutorial.html), [RDS TLS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html), [PostgreSQL verify-full](https://www.postgresql.org/docs/15/libpq-ssl.html).
 
@@ -159,4 +137,4 @@ $env:TEST_DATABASE_URL = 'postgresql+psycopg://USER:URL_ENCODED_PASSWORD@localho
 python -m pytest -q
 ```
 
-Không đặt TEST_DATABASE_URL thì skip các bài cần PostgreSQL. Dùng DB test riêng có quyền CREATE SCHEMA: test tạo schema ngẫu nhiên, chạy migration/seed/API rồi dọn đúng schema đó. Đã chạy **38 test đạt, không skip** với PostgreSQL 15 tạm, gồm nâng cấp từ cả ba revision của hai nhánh, giữ mật khẩu/nội dung và kiểm tra backend sau migration.
+Không đặt TEST_DATABASE_URL thì skip các bài cần PostgreSQL. Dùng DB test riêng có quyền CREATE SCHEMA: test tạo schema ngẫu nhiên, chạy migration/seed/API rồi dọn đúng schema đó. Lần kiểm tra local gần nhất: **29 test đạt, 12 test PostgreSQL bị skip**. Bộ test tích hợp phải chạy lại với PostgreSQL để xác nhận migration/seed/API trên DB thật.
