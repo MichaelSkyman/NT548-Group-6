@@ -1,0 +1,15 @@
+# Giá trị GIẢ để `helm lint` và `helm template` chạy được với values-eks.yaml mà không cần AWS.
+# Khi deploy thật, scripts/deploy-eks.sh truyền giá trị thật bằng --set.
+#   helm template ci charts/devops-app -f charts/devops-app/values-eks.yaml -f charts/devops-app/ci/eks-values.yaml
+config:
+  DB_HOST: db.example.invalid
+database:
+  externalName: db.example.invalid
+backend:
+  image:
+    repository: example.invalid/nt548-group6/backend
+    tag: ci
+frontend:
+  image:
+    repository: example.invalid/nt548-group6/frontend
+    tag: ci
