@@ -63,12 +63,35 @@ frontend:
   service:
     annotations: {}
 
+# Cập nhật không rớt request. Khi pod bị xoá, Kubernetes gỡ nó khỏi Service và gửi tín hiệu dừng
+# CÙNG LÚC, nên Ingress/ALB vẫn còn gửi request tới trong vài giây. preStop giữ pod phục vụ thêm
+# trong khoảng đó rồi mới cho dừng. gracePeriodSeconds phải lớn hơn preStopSeconds cộng thời gian
+# gunicorn xử lý nốt request đang dở (tối đa 30 giây).
+shutdown:
+  preStopSeconds: 15
+  gracePeriodSeconds: 50
+
+# Trải pod đều theo từng khoá bên dưới (AZ rồi tới node). Chỉ là ưu tiên (ScheduleAnyway):
+# cụm 1 node vẫn lên lịch được.
+topologySpread:
+  enabled: true
+  keys:
+    - topology.kubernetes.io/zone
+    - kubernetes.io/hostname
+
+# Số ReplicaSet cũ giữ lại để rollback
+revisionHistoryLimit: 5
+
 # Image nhỏ chạy wait-for-db
 waitForDbImage: busybox:1.36
 
 # Image build amd64 nên ép node amd64 (tránh node Graviton/ARM)
 nodeSelector:
   kubernetes.io/arch: amd64
+
+# Tolerations cho pod backend và frontend. Để trống = mặc định của Kubernetes: node mất liên lạc
+# thì chờ 300 giây mới tạo lại pod ở node khác (values-kind.yaml rút còn 60 giây).
+tolerations: []
 
 # Job migrate (pre-install/pre-upgrade) và Job seed (post-install/post-upgrade)
 migrate:
@@ -92,6 +115,9 @@ hpa:
   minReplicas: 2
   maxReplicas: 4
   targetCPUUtilizationPercentage: 70
+  # Trường `behavior` của HPA (tốc độ tăng/giảm). Để trống = mặc định của Kubernetes
+  # (chờ 300 giây ổn định rồi mới giảm pod).
+  behavior: {}
 
 pdb:
   enabled: true

@@ -10,6 +10,7 @@ spec:
   {{- if not .Values.hpa.enabled }}
   replicas: {{ .Values.frontend.replicas }}
   {{- end }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
   selector:
     matchLabels:
       app: frontend
@@ -23,8 +24,19 @@ spec:
       labels:
         app: frontend
     spec:
+      # Ứng dụng không gọi Kubernetes API nên không cần token trong pod.
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ include "devops-app.terminationGracePeriod" . }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        {{- include "devops-app.topologySpread" (dict "app" "frontend" "keys" .Values.topologySpread.keys) | trim | nindent 8 }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
@@ -38,6 +50,7 @@ spec:
         - name: frontend
           image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
           imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          {{- include "devops-app.preStop" . | trim | nindent 10 }}
           ports:
             - containerPort: {{ .Values.frontend.port }}
               name: http
@@ -63,7 +76,8 @@ spec:
             periodSeconds: 20
       volumes:
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 64Mi
 ---
 apiVersion: v1
 kind: Service

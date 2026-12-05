@@ -6,6 +6,41 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end }}
 
+{{/* Vòng đời khi tắt pod, dùng chung cho backend và frontend (xem `shutdown` trong values.yaml). */}}
+{{- define "devops-app.terminationGracePeriod" -}}
+{{- if le (int .Values.shutdown.gracePeriodSeconds) (int .Values.shutdown.preStopSeconds) }}
+{{- fail "shutdown.gracePeriodSeconds must be greater than shutdown.preStopSeconds" }}
+{{- end }}
+{{- .Values.shutdown.gracePeriodSeconds }}
+{{- end }}
+
+{{- define "devops-app.preStop" -}}
+{{- if gt (int .Values.shutdown.preStopSeconds) 0 }}
+lifecycle:
+  preStop:
+    sleep:
+      seconds: {{ .Values.shutdown.preStopSeconds }}
+{{- end }}
+{{- end }}
+
+{{/*
+Trải pod theo các topologyKey. Gọi: include "devops-app.topologySpread" (dict "app" "backend" "keys" ...)
+matchLabelKeys: chỉ tính pod cùng bản triển khai, nếu không pod cũ đang rolling update làm lệch phép chia.
+*/}}
+{{- define "devops-app.topologySpread" -}}
+{{- $app := .app }}
+{{- range .keys }}
+- maxSkew: 1
+  topologyKey: {{ . }}
+  whenUnsatisfiable: ScheduleAnyway
+  labelSelector:
+    matchLabels:
+      app: {{ $app }}
+  matchLabelKeys:
+    - pod-template-hash
+{{- end }}
+{{- end }}
+
 {{/* Init container chờ DB mở cổng. Chạy bằng user thường (65534), không phải root. */}}
 {{- define "devops-app.waitForDb" -}}
 - name: wait-for-db

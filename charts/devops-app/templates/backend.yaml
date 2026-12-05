@@ -10,6 +10,7 @@ spec:
   {{- if not .Values.hpa.enabled }}
   replicas: {{ .Values.backend.replicas }}
   {{- end }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
   selector:
     matchLabels:
       app: backend
@@ -26,8 +27,19 @@ spec:
         # Đổi cấu hình => pod được tạo lại để nhận biến môi trường mới.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      # Ứng dụng không gọi Kubernetes API nên không cần token trong pod.
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ include "devops-app.terminationGracePeriod" . }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        {{- include "devops-app.topologySpread" (dict "app" "backend" "keys" .Values.topologySpread.keys) | trim | nindent 8 }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
@@ -38,6 +50,7 @@ spec:
         - name: backend
           image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
           imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          {{- include "devops-app.preStop" . | trim | nindent 10 }}
           ports:
             - containerPort: {{ .Values.backend.port }}
               name: http
@@ -55,12 +68,18 @@ spec:
             {{- include "devops-app.rdsCaMount" . | nindent 12 }}
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
+          # Startup: chờ process lên (tối đa 60 giây). Xong mới bắt đầu readiness và liveness.
+          startupProbe:
+            httpGet:
+              path: /api/live
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
           # Readiness: kiểm tra cả DB. Lỗi => pod ngừng nhận traffic (không bị restart).
           readinessProbe:
             httpGet:
               path: /api/health
               port: http
-            initialDelaySeconds: 10
             periodSeconds: 5
           # Liveness: chỉ kiểm tra process còn sống (/api/live không chạm DB),
           # để DB chập chờn không làm Kubernetes restart toàn bộ backend.
@@ -68,11 +87,11 @@ spec:
             httpGet:
               path: /api/live
               port: http
-            initialDelaySeconds: 20
             periodSeconds: 20
       volumes:
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 64Mi
         {{- include "devops-app.rdsCaVolume" . | nindent 8 }}
 ---
 apiVersion: v1

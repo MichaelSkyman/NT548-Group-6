@@ -40,6 +40,8 @@ ingress:
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
     alb.ingress.kubernetes.io/group.name: devops-app
     alb.ingress.kubernetes.io/success-codes: "200"
+    # ALB mặc định chờ 300 giây khi gỡ target; pod chỉ sống tối đa shutdown.gracePeriodSeconds.
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
 
 # Với ALB target-type ip, traffic đến từ ENI của ALB trong VPC (không phải từ pod),
 # nên nguồn cho phép là CIDR của VPC.

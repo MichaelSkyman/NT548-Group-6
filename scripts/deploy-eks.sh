@@ -140,6 +140,9 @@ helm upgrade --install metrics-server metrics-server/metrics-server \
 # ---------- 5. Namespace, Secret, ConfigMap rds-ca ----------
 log "Tạo namespace $NAMESPACE"
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+# ALB Controller gắn readiness gate vào pod mới của namespace này: pod chỉ được tính là Ready khi
+# ALB đã thấy nó healthy, nên rolling update không gỡ pod cũ quá sớm.
+kubectl label namespace "$NAMESPACE" elbv2.k8s.aws/pod-readiness-gate-inject=enabled --overwrite
 
 if [ ! -f "$SECRETS_FILE" ]; then
   log "Chưa có $SECRETS_FILE, tạo mới (khoá ngẫu nhiên; DB_USER/DB_PASSWORD lấy từ $INFRA_DIR/terraform.tfvars)"

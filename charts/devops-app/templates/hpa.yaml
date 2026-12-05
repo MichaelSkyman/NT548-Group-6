@@ -18,6 +18,10 @@ spec:
     name: {{ $name }}
   minReplicas: {{ $.Values.hpa.minReplicas }}
   maxReplicas: {{ $.Values.hpa.maxReplicas }}
+  {{- with $.Values.hpa.behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   metrics:
     - type: Resource
       resource:
