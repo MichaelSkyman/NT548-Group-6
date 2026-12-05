@@ -6,6 +6,7 @@
 #   --vus N         số người dùng ảo chạy đồng thời (mặc định 60)
 #   --duration T    thời gian chạy, kiểu k6: 90s, 3m ... (mặc định 3m)
 #   --namespace NS  namespace chứa HPA để theo dõi (mặc định devops-app)
+#   --context CTX   context kubectl của cluster đang chịu tải (mặc định: context hiện tại)
 #   --out-dir DIR   nơi lưu báo cáo (mặc định docs/images)
 #   --no-hpa        không theo dõi HPA (khi không có kubectl hoặc không có quyền)
 # Cần: docker (chạy image k6), và kubectl nếu muốn theo dõi HPA.
@@ -18,6 +19,7 @@ K6_IMAGE="${K6_IMAGE:-grafana/k6:2.4.0}"
 VUS=60
 DURATION="3m"
 NAMESPACE="devops-app"
+CONTEXT=""
 OUT_DIR="docs/images"
 WATCH_HPA=1
 BASE_URL=""
@@ -27,9 +29,10 @@ while [ $# -gt 0 ]; do
     --vus) VUS="${2:?--vus cần một số}"; shift ;;
     --duration) DURATION="${2:?--duration cần giá trị như 90s hoặc 3m}"; shift ;;
     --namespace) NAMESPACE="${2:?--namespace cần một giá trị}"; shift ;;
+    --context) CONTEXT="${2:?--context cần một giá trị}"; shift ;;
     --out-dir) OUT_DIR="${2:?--out-dir cần một đường dẫn}"; shift ;;
     --no-hpa) WATCH_HPA=0 ;;
-    -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Tham số lạ: $1" >&2; exit 1 ;;
     *) BASE_URL="$1" ;;
   esac
@@ -41,8 +44,11 @@ case "$VUS" in '' | *[!0-9]*) echo "--vus phải là số nguyên" >&2; exit 1 ;
 command -v docker > /dev/null 2>&1 || { echo "Thiếu 'docker' (cần để chạy k6)" >&2; exit 1; }
 docker info > /dev/null 2>&1 || { echo "Docker daemon không chạy" >&2; exit 1; }
 
+k() {
+  if [ -n "$CONTEXT" ]; then kubectl --context "$CONTEXT" "$@"; else kubectl "$@"; fi
+}
 if [ "$WATCH_HPA" -eq 1 ]; then
-  if ! command -v kubectl > /dev/null 2>&1 || ! kubectl -n "$NAMESPACE" get hpa > /dev/null 2>&1; then
+  if ! command -v kubectl > /dev/null 2>&1 || ! k -n "$NAMESPACE" get hpa > /dev/null 2>&1; then
     echo "Không đọc được HPA trong namespace '$NAMESPACE' (thiếu kubectl hoặc quyền): chạy không theo dõi HPA."
     WATCH_HPA=0
   fi
@@ -72,7 +78,7 @@ trap cleanup EXIT
 monitor() {
   while :; do
     ts="$(date +%H:%M:%S)"
-    kubectl -n "$NAMESPACE" get hpa --no-headers \
+    k -n "$NAMESPACE" get hpa --no-headers \
       -o 'custom-columns=NAME:.metadata.name,CPU:.status.currentMetrics[0].resource.current.averageUtilization,CUR:.status.currentReplicas,DES:.status.desiredReplicas' 2> /dev/null \
       | awk -v t="$ts" '{print t, $1, $2, $3, $4}' >> "$HPA_LOG"
     sleep 10
@@ -90,8 +96,8 @@ REPORT="$OUT_DIR/loadtest-$STAMP.txt"
 } | tee "$REPORT"
 
 if [ "$WATCH_HPA" -eq 1 ]; then
-  echo "HPA trước khi chạy tải:"
-  kubectl -n "$NAMESPACE" get hpa | tee -a "$REPORT"
+  echo "HPA trước khi chạy tải (context: ${CONTEXT:-$(kubectl config current-context)}):" | tee -a "$REPORT"
+  k -n "$NAMESPACE" get hpa | tee -a "$REPORT"
   echo
   monitor &
   MON_PID=$!

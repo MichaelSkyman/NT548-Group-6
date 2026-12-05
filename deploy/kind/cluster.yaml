@@ -1,0 +1,28 @@
+# Cluster local giống EKS để diễn tập: cùng minor Kubernetes (1.35), 2 worker đặt ở 2 "AZ", và CNI
+# mặc định của kind thực thi NetworkPolicy (Kubernetes của Docker Desktop thì không).
+# Dùng: bash scripts/local-up.sh   (xoá: bash scripts/local-down.sh)
+#
+# Control-plane đóng vai "những thứ nằm ngoài node group" trên AWS: Traefik (thay ALB) và PostgreSQL
+# (thay RDS) chạy ở đó. Nhờ vậy drain hay tắt worker nào cũng chỉ ảnh hưởng pod của ứng dụng.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: nt548
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    # Cổng 80 của máy có thể đang do Traefik trên Docker Desktop dùng, nên kind dùng 8088 và 8443.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8088
+        listenAddress: "127.0.0.1"
+      - containerPort: 30443
+        hostPort: 8443
+        listenAddress: "127.0.0.1"
+  - role: worker
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    labels:
+      topology.kubernetes.io/zone: us-east-1a
+  - role: worker
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    labels:
+      topology.kubernetes.io/zone: us-east-1b

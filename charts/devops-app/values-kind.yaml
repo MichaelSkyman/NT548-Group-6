@@ -1,0 +1,38 @@
+# Cluster kind nhiều node (deploy/kind/cluster.yaml). Dùng image build local, Postgres chạy trong cluster.
+# scripts/local-up.sh ghi đè tag image bằng --set theo nội dung image vừa nạp vào cluster.
+config:
+  DB_HOST: postgres
+  DB_SSLMODE: disable
+  DB_SSLROOTCERT: ""
+
+rdsCa:
+  enabled: false
+
+database:
+  externalName: ""
+
+ingress:
+  className: traefik
+
+# Giảm pod nhanh hơn (mặc định 300 giây) để kịp thấy trong lúc demo.
+hpa:
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60
+
+# Node mất liên lạc: tạo lại pod ở node còn sống sau 60 giây thay vì 300, để demo tự phục hồi.
+tolerations:
+  - key: node.kubernetes.io/not-ready
+    operator: Exists
+    effect: NoExecute
+    tolerationSeconds: 60
+  - key: node.kubernetes.io/unreachable
+    operator: Exists
+    effect: NoExecute
+    tolerationSeconds: 60
+
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: traefik

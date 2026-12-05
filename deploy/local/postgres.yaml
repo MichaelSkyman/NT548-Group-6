@@ -1,4 +1,4 @@
-# PostgreSQL cho cluster LOCAL (Docker Desktop), thay cho RDS. Không dùng trên EKS.
+# PostgreSQL cho cluster LOCAL (Docker Desktop hoặc kind), thay cho RDS. Không dùng trên EKS.
 # Phải apply TRƯỚC khi cài Helm chart: Job migrate chạy như pre-install hook và cần DB sẵn sàng.
 # Cần Secret `app-secrets` (keys DB_USER, DB_PASSWORD) đã tồn tại trong namespace devops-app:
 #   kubectl -n devops-app create secret generic app-secrets --from-env-file=.env.k8s.local
@@ -32,6 +32,16 @@ spec:
       labels:
         app: postgres
     spec:
+      # Đặt DB trên control-plane (Docker Desktop chỉ có node này; kind có thêm 2 worker). PVC local
+      # gắn chặt với một node, nên để DB ngoài worker thì drain hay tắt worker không làm mất DB,
+      # giống RDS nằm ngoài node group trên EKS.
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      automountServiceAccountToken: false
       containers:
         - name: postgres
           image: postgres:15.20
@@ -86,3 +96,27 @@ spec:
     - name: pg
       port: 5432
       targetPort: pg
+---
+# Chỉ backend và hai Job (migrate, seed) được nối tới DB, giống security group của RDS chỉ mở cho node.
+# Docker Desktop không thực thi NetworkPolicy; kind thì có (kiểm bằng scripts/netpol-test.sh).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+  namespace: devops-app
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: ["backend", "db-migrate", "db-seed"]
+      ports:
+        - protocol: TCP
+          port: 5432
