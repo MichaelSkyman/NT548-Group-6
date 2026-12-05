@@ -1,0 +1,92 @@
+suite: Khác biệt giữa các môi trường và kiểm tra đầu vào
+tests:
+  - it: local không tạo Service postgres (do deploy/local/postgres.yaml tạo)
+    template: database-service.yaml
+    values: [../values-local.yaml]
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: EKS trỏ Service postgres tới RDS
+    template: database-service.yaml
+    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    asserts:
+      - equal: { path: spec.type, value: ExternalName }
+      - equal: { path: spec.externalName, value: db.example.invalid }
+
+  - it: EKS rút ngắn thời gian ALB gỡ target
+    template: ingress.yaml
+    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    asserts:
+      - equal:
+          path: metadata.annotations["alb.ingress.kubernetes.io/target-group-attributes"]
+          value: deregistration_delay.timeout_seconds=30
+
+  - it: thiếu DB_HOST thì không render được
+    template: configmap.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: DB_HOST
+
+  - it: còn placeholder thì không render được
+    template: configmap.yaml
+    values: [../values-eks.yaml]
+    asserts:
+      - failedTemplate:
+          errorPattern: DB_HOST
+
+  - it: local giảm pod sau 60 giây
+    template: hpa.yaml
+    values: [../values-local.yaml]
+    documentIndex: 0
+    asserts:
+      - equal: { path: spec.behavior.scaleDown.stabilizationWindowSeconds, value: 60 }
+      - equal: { path: spec.maxReplicas, value: 4 }
+
+  - it: tag image lấy từ values, migrate dùng đúng image của backend
+    templates: [backend.yaml, job-migrate.yaml, configmap.yaml]
+    values: [../values-local.yaml]
+    set:
+      backend.image.repository: registry.invalid/backend
+      backend.image.tag: abc123
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].image", value: "registry.invalid/backend:abc123" }
+        template: backend.yaml
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.containers[0].image", value: "registry.invalid/backend:abc123" }
+        template: job-migrate.yaml
+
+  - it: kind tạo lại pod sau 60 giây khi node mất liên lạc
+    templates: [backend.yaml, frontend.yaml, configmap.yaml]
+    values: [../values-kind.yaml]
+    asserts:
+      - contains:
+          path: spec.template.spec.tolerations
+          content: { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 60 }
+        template: backend.yaml
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.tolerations
+          content: { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 60 }
+        template: frontend.yaml
+        documentIndex: 0
+
+  - it: EKS giữ thời gian chờ mặc định khi node mất liên lạc
+    templates: [backend.yaml, frontend.yaml, configmap.yaml]
+    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    asserts:
+      - notExists: { path: spec.template.spec.tolerations }
+        template: backend.yaml
+        documentIndex: 0
+      - notExists: { path: spec.template.spec.tolerations }
+        template: frontend.yaml
+        documentIndex: 0
+
+  - it: kind chỉ cho Traefik và pod frontend vào backend
+    template: networkpolicy.yaml
+    values: [../values-kind.yaml]
+    documentIndex: 0
+    asserts:
+      - lengthEqual: { path: "spec.ingress[0].from", count: 2 }
+      - equal:
+          path: spec.ingress[0].from[1].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: traefik
