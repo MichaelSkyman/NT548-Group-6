@@ -1,27 +1,42 @@
 #!/usr/bin/env bash
 # Kiểm NetworkPolicy bằng pod tạm: nguồn lạ phải bị chặn, đường đi hợp lệ phải thông.
 #
-# Dùng:   bash scripts/netpol-test.sh [--context CTX] [--namespace NS] [--base-url URL]
+# Dùng:   bash scripts/netpol-test.sh [--context CTX] [--namespace NS] [--base-url URL] [--cacert FILE] [--connect-to H:P:H2:P2]
 #   --context    mặc định kind-nt548
 #   --namespace  mặc định devops-app
-#   --base-url   địa chỉ Ingress/ALB; mặc định theo context (kind-nt548, docker-desktop)
+#   --base-url   địa chỉ Ingress/ALB; mặc định theo context (kind-nt548, docker-desktop).
+#                Trên kind đang bật TLS (local-up.sh --tls) thì tự dùng https và CA ở .tmp/
+#   --cacert, --connect-to   như scripts/smoke-test.sh, cho Ingress HTTPS dùng chứng chỉ tự ký
 # Thoát 0 nếu đạt hết, 1 nếu có mục sai, 2 nếu CNI của cluster không thực thi NetworkPolicy.
 set -uo pipefail
 
 CTX="kind-nt548"
 NS="devops-app"
 BASE_URL=""
+CURL_EXTRA=()
+CA_FILE="$(dirname "${BASH_SOURCE[0]}")/../.tmp/devops-local-ca.crt" # do local-up.sh --tls ghi ra
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --context) CTX="${2:?--context cần một giá trị}"; shift ;;
     --namespace) NS="${2:?--namespace cần một giá trị}"; shift ;;
     --base-url) BASE_URL="${2:?--base-url cần một giá trị}"; shift ;;
-    -h | --help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --cacert) CURL_EXTRA+=(--cacert "${2:?--cacert cần đường dẫn file}" --ssl-revoke-best-effort); shift ;;
+    --connect-to) CURL_EXTRA+=(--connect-to "${2:?--connect-to cần giá trị H:P:H2:P2}"); shift ;;
+    -h | --help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Tham số lạ: $1" >&2; exit 1 ;;
   esac
   shift
 done
+if [ -z "$BASE_URL" ] && [ "$CTX" = kind-nt548 ]; then
+  TLS_HOST="$(kubectl --context "$CTX" -n "$NS" get ingress devops-app-ingress     -o 'jsonpath={.spec.tls[0].hosts[0]}' 2> /dev/null)"
+  if [ -n "$TLS_HOST" ]; then
+    [ -f "$CA_FILE" ] || { echo "Ingress bật TLS nhưng không thấy $CA_FILE. Chạy: bash scripts/local-up.sh --tls" >&2; exit 1; }
+    BASE_URL="https://$TLS_HOST:8443"
+    # --ssl-revoke-best-effort: curl bản Schannel (Windows) cần cờ này với CA tự ký
+    CURL_EXTRA=(--cacert "$CA_FILE" --ssl-revoke-best-effort --resolve "$TLS_HOST:8443:127.0.0.1")
+  fi
+fi
 if [ -z "$BASE_URL" ]; then
   case "$CTX" in
     kind-nt548) BASE_URL="http://localhost:8088" ;;
@@ -175,7 +190,7 @@ if [ "$CHECK_DB" -eq 1 ]; then
 fi
 host_get() {
   PROBE_ERROR=""
-  [ "$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1")" = 200 ]
+  [ "$(curl -s -o /dev/null -m 10 -w '%{http_code}' "${CURL_EXTRA[@]}" "$1")" = 200 ]
 }
 expect_allowed "Ingress -> frontend (GET /)" host_get "$BASE_URL/"
 expect_allowed "Ingress -> backend -> database (GET /api/health)" host_get "$BASE_URL/api/health"

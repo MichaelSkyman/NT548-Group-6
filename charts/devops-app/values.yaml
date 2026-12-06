@@ -108,6 +108,15 @@ ingress:
   className: ""         # local: traefik, EKS: alb
   host: ""              # để trống = nhận mọi host
   annotations: {}
+  # HTTPS do Traefik giữ chứng chỉ (Secret TLS). Bắt buộc đặt `host`. Không dùng với ALB.
+  tls:
+    enabled: false
+    secretName: devops-app-tls
+    clusterIssuer: ""     # có giá trị thì cert-manager tự cấp chứng chỉ vào Secret trên
+  # Chỉ có tác dụng khi className = alb
+  alb:
+    certificateArn: ""    # ARN chứng chỉ ACM; có giá trị thì bật HTTPS và chuyển HTTP sang HTTPS
+    sslPolicy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
 
 # Cần metrics-server. Khi bật, Deployment bỏ trường replicas để HPA quyết định.
 hpa:
@@ -130,3 +139,7 @@ networkPolicy:
   enabled: true
   # Danh sách `from` theo cú pháp NetworkPolicy (namespaceSelector / ipBlock).
   ingressFrom: []
+  # Cho namespace giám sát đọc /metrics của backend. scripts/setup-monitoring.sh bật mục này.
+  monitoring:
+    enabled: false
+    namespace: monitoring

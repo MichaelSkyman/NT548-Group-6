@@ -1,0 +1,18 @@
+# cert-manager trên kind (scripts/local-up.sh --tls). Đặt trên control-plane cùng Traefik, ngoài các worker,
+# để drain hay tắt worker không ảnh hưởng việc cấp chứng chỉ.
+# `global.nodeSelector` áp cho mọi thành phần; chart không có `global.tolerations` nên phải khai từng nơi.
+crds:
+  enabled: true
+global:
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: ""
+tolerations: &controlPlane
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+webhook:
+  tolerations: *controlPlane
+cainjector:
+  tolerations: *controlPlane
+startupapicheck:
+  tolerations: *controlPlane

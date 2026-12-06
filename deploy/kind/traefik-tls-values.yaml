@@ -1,0 +1,14 @@
+# Thêm vào traefik-values.yaml khi chạy scripts/local-up.sh --tls: chuyển HTTP sang HTTPS.
+ports:
+  web:
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          # Redirect tạm (302): redirect vĩnh viễn bị trình duyệt nhớ, làm hỏng chế độ HTTP thường về sau.
+          permanent: false
+  websecure:
+    # Chart ghép địa chỉ redirect từ exposedPort. Máy mở HTTPS ở cổng 8443 (deploy/kind/cluster.yaml),
+    # để 443 thì trình duyệt bị đẩy sang cổng không ai nghe.
+    exposedPort: 8443

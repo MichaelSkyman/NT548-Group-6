@@ -99,6 +99,9 @@ jobs:
             --atomic --timeout 10m
 
       - name: Verify
+        env:
+          # Chỉ cần khi ALB dùng chứng chỉ tự ký import vào ACM: GitHub Variable TLS_CA_PEM = chứng chỉ (công khai).
+          TLS_CA_PEM: ${{ vars.TLS_CA_PEM }}
         run: |
           kubectl -n "$NAMESPACE" rollout status deploy/backend --timeout=120s
           kubectl -n "$NAMESPACE" rollout status deploy/frontend --timeout=120s
@@ -107,4 +110,17 @@ jobs:
           HOST="$(kubectl -n "$NAMESPACE" get ingress devops-app-ingress \
             -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')"
           test -n "$HOST" || { echo "Chưa có địa chỉ ALB trên Ingress"; exit 1; }
-          bash scripts/smoke-test.sh "http://$HOST" --wait 300
+          # Theo cấu hình của release: có chứng chỉ thì gọi https, có host thì gọi đúng tên đó
+          CERT="$(kubectl -n "$NAMESPACE" get ingress devops-app-ingress \
+            -o jsonpath='{.metadata.annotations.alb\.ingress\.kubernetes\.io/certificate-arn}')"
+          APP_HOST="$(kubectl -n "$NAMESPACE" get ingress devops-app-ingress -o jsonpath='{.spec.rules[0].host}')"
+          SCHEME=http
+          PORT=80
+          if [ -n "$CERT" ]; then SCHEME=https; PORT=443; fi
+          ARGS=()
+          if [ -n "$APP_HOST" ]; then ARGS+=(--connect-to "$APP_HOST:$PORT:$HOST:$PORT"); fi
+          if [ -n "$CERT" ] && [ -n "$TLS_CA_PEM" ]; then
+            printf '%s\n' "$TLS_CA_PEM" > "$RUNNER_TEMP/tls-ca.pem"
+            ARGS+=(--cacert "$RUNNER_TEMP/tls-ca.pem")
+          fi
+          bash scripts/smoke-test.sh "$SCHEME://${APP_HOST:-$HOST}" --wait 300 "${ARGS[@]}"

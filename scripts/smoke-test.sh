@@ -2,23 +2,34 @@
 # Kiểm tra nhanh hệ thống đã chạy đúng chưa, qua địa chỉ công khai (Ingress/ALB/proxy).
 # Chạy được với mọi môi trường: Compose, cluster local, EKS.
 #
-# Dùng:   bash scripts/smoke-test.sh <base_url> [--wait GIÂY | --no-wait]
+# Dùng:   bash scripts/smoke-test.sh <base_url> [--wait GIÂY | --no-wait] [--cacert FILE] [--resolve H:P:IP] [--connect-to H:P:H2:P2]
 #   ví dụ:  bash scripts/smoke-test.sh http://localhost:8080      (Compose)
 #           bash scripts/smoke-test.sh http://localhost           (cluster local, Traefik)
 #           bash scripts/smoke-test.sh http://<địa-chỉ-ALB>      (EKS)
 #   ADMIN_USERNAME / ADMIN_PASSWORD   nếu đặt, kiểm thêm đăng nhập admin (không bao giờ in mật khẩu/token)
 #   --wait GIÂY   chờ tối đa bấy nhiêu giây cho /api/health lên 200 (mặc định 300; ALB cần vài phút)
+#   --cacert FILE          tin thêm CA này khi gọi https (CA tự ký); chứng chỉ vẫn được kiểm đầy đủ
+#   --resolve H:P:IP       (của curl) dùng IP này cho tên H, khi DNS không phân giải được
+#   --connect-to H:P:H2:P2 (của curl) nối tới H2 nhưng vẫn kiểm chứng chỉ theo tên H (tên miền chưa trỏ vào ALB)
 # Thoát 0 nếu mọi kiểm tra đạt, 1 nếu có lỗi.
 set -uo pipefail
 
 BASE_URL=""
 WAIT_SECONDS=300
+CURL_EXTRA=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --wait) WAIT_SECONDS="${2:?--wait cần số giây}"; shift ;;
     --no-wait) WAIT_SECONDS=0 ;;
-    -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --cacert)
+      [ -f "${2:-}" ] || { echo "--cacert cần đường dẫn tới file CA có thật" >&2; exit 1; }
+      # CA tự ký không công bố danh sách thu hồi: curl bản Schannel (Windows) cần thêm cờ thứ hai.
+      # Các bản curl khác bỏ qua cờ này. Chuỗi chứng chỉ và tên miền vẫn được kiểm.
+      CURL_EXTRA+=(--cacert "$2" --ssl-revoke-best-effort); shift ;;
+    --resolve) CURL_EXTRA+=(--resolve "${2:?--resolve cần giá trị H:P:IP}"); shift ;;
+    --connect-to) CURL_EXTRA+=(--connect-to "${2:?--connect-to cần giá trị H:P:H2:P2}"); shift ;;
+    -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Tham số lạ: $1" >&2; exit 1 ;;
     *) BASE_URL="$1" ;;
   esac
@@ -42,7 +53,7 @@ bad() { printf '  \033[31mFAIL\033[0m  %s\n' "$*"; FAIL=$((FAIL + 1)); }
 # http METHOD PATH [JSON_BODY] [TOKEN]: gọi API, đặt HTTP_CODE, ghi nội dung vào $BODY
 http() {
   local method="$1" path="$2" data="${3:-}" token="${4:-}"
-  local args=(-sS --max-time 15 -o "$BODY" -w '%{http_code}' -X "$method")
+  local args=(-sS --max-time 15 -o "$BODY" -w '%{http_code}' -X "$method" "${CURL_EXTRA[@]}")
   [ -n "$data" ] && args+=(-H 'Content-Type: application/json' --data "$data")
   [ -n "$token" ] && args+=(-H "Authorization: Bearer $token")
   HTTP_CODE="$(curl "${args[@]}" "$BASE_URL$path" 2> /dev/null)" || HTTP_CODE="000"

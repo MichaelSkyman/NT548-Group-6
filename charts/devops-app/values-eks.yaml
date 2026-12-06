@@ -3,6 +3,7 @@
 #   backend.image.repository / frontend.image.repository = URL ECR (output `ecr_repository_urls`)
 #   backend.image.tag / frontend.image.tag  = tag theo commit SHA
 #   networkPolicy.ingressFrom[0].ipBlock.cidr = CIDR của VPC
+#   ingress.alb.certificateArn, ingress.host  = chỉ khi chạy với --certificate-arn / --host
 config:
   DB_HOST: REPLACE_WITH_RDS_ENDPOINT   # ghi đè bằng --set; để nguyên placeholder thì deploy sẽ lỗi rõ ràng ở DB
   DB_SSLMODE: verify-full
@@ -37,7 +38,6 @@ ingress:
   annotations:
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
     alb.ingress.kubernetes.io/group.name: devops-app
     alb.ingress.kubernetes.io/success-codes: "200"
     # ALB mặc định chờ 300 giây khi gỡ target; pod chỉ sống tối đa shutdown.gracePeriodSeconds.
