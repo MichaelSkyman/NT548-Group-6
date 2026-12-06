@@ -6,8 +6,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY database ./database
 COPY migrations ./migrations
-COPY alembic.ini run.py seed.py ./
+COPY alembic.ini gunicorn.conf.py run.py seed.py ./
 RUN useradd --uid 10001 --create-home appuser
 USER 10001
 EXPOSE 8000
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "run:app"]
+# bind, số worker và hook Prometheus nằm trong gunicorn.conf.py
+CMD ["gunicorn", "run:app"]

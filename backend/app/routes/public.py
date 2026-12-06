@@ -1,5 +1,6 @@
 from flask import jsonify, request
 
+from ..metrics import QUIZ_SUBMISSIONS
 from ..services import QuizService, TopicService
 from . import public_bp
 
@@ -21,4 +22,6 @@ def get_quiz(slug):
 
 @public_bp.post("/quiz/submit")
 def submit_quiz():
-    return jsonify(QuizService.submit_quiz(request.get_json(silent=True)))
+    result = QuizService.submit_quiz(request.get_json(silent=True))
+    QUIZ_SUBMISSIONS.inc()
+    return jsonify(result)

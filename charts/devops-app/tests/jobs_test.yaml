@@ -12,3 +12,7 @@ tests:
       - equal: { path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: ["ALL"] }
       - equal: { path: "spec.template.spec.initContainers[0].securityContext.capabilities.drop", value: ["ALL"] }
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: Job không bật chế độ multiprocess của Prometheus
+    asserts:
+      - notExists: { path: "spec.template.spec.containers[0].env" }

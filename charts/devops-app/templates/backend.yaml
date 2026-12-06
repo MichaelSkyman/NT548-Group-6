@@ -59,6 +59,11 @@ spec:
                 name: app-config
             - secretRef:
                 name: {{ .Values.secretName }}
+          env:
+            # Nơi các worker gunicorn gộp số liệu Prometheus (xem backend/gunicorn.conf.py).
+            # Chỉ đặt cho Deployment, không đặt cho Job migrate và seed.
+            - name: PROMETHEUS_MULTIPROC_DIR
+              value: /tmp/prometheus
           securityContext:
             {{- include "devops-app.containerSecurityContext" . | nindent 12 }}
           volumeMounts:

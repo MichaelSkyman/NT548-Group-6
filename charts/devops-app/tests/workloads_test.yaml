@@ -87,3 +87,13 @@ tests:
       frontend.replicas: 3
     asserts:
       - equal: { path: spec.replicas, value: 3 }
+
+  - it: backend gộp số liệu Prometheus của các worker trong /tmp
+    template: backend.yaml
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PROMETHEUS_MULTIPROC_DIR
+            value: /tmp/prometheus
