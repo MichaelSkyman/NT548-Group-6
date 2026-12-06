@@ -26,6 +26,16 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.backend.port }}
+    {{- if .Values.networkPolicy.monitoring.enabled }}
+    # Prometheus đọc /metrics. Rule riêng để chỉ mở backend: ingressFrom áp cho cả frontend.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoring.namespace }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.backend.port }}
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

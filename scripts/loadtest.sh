@@ -104,7 +104,8 @@ if [ "$WATCH_HPA" -eq 1 ]; then
 fi
 
 echo "Đang tạo tải (k6)... Ctrl+C để dừng sớm."
-# Kịch bản k6: duyệt danh sách topic, lấy một bộ quiz ngẫu nhiên, tải trang chủ; không nghỉ để đẩy CPU backend lên
+# Kịch bản k6: duyệt danh sách topic, lấy một bộ quiz ngẫu nhiên (thỉnh thoảng nộp), tải trang chủ;
+# không nghỉ để đẩy CPU backend lên
 K6_STATUS=0
 docker run --rm -i \
   --add-host=host.docker.internal:host-gateway \
@@ -131,6 +132,15 @@ export default function () {
       const slug = list[Math.floor(Math.random() * list.length)].id;
       const quiz = http.get(`${__ENV.TARGET}/api/quiz/${slug}`);
       check(quiz, { 'quiz 200': (r) => r.status === 200 });
+      // Khoảng 1/10 số vòng nộp bài (không ghi vào DB), để chỉ số lượt nộp quiz trên dashboard có số liệu
+      if (quiz.status === 200 && Math.random() < 0.1) {
+        const result = http.post(
+          `${__ENV.TARGET}/api/quiz/submit`,
+          JSON.stringify({ quiz_token: quiz.json('quiz_token'), answers: {} }),
+          { headers: { 'Content-Type': 'application/json' } },
+        );
+        check(result, { 'submit 200': (r) => r.status === 200 });
+      }
     }
   }
   http.get(`${__ENV.TARGET}/`);

@@ -1,0 +1,51 @@
+# Ba cảnh báo của ứng dụng. `for` để ngắn cho kịp thấy trong lúc demo.
+# Tỷ lệ lỗi không tính request của probe (/api, /api/health, /api/live): đó không phải người dùng.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: devops-app
+  namespace: monitoring
+spec:
+  groups:
+    - name: devops-app
+      interval: 15s
+      rules:
+        - alert: BackendHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{namespace="devops-app", job="backend", status=~"5..", endpoint!~"/api|/api/health|/api/live"}[2m]))
+              /
+            sum(rate(http_requests_total{namespace="devops-app", job="backend", endpoint!~"/api|/api/health|/api/live"}[2m]))
+              > 0.05
+          for: 1m
+          labels:
+            severity: critical
+            app: devops-app
+          annotations:
+            summary: Hơn 5% request của backend trả lỗi 5xx
+            description: "Tỷ lệ lỗi hiện tại: {{ $value | humanizePercentage }}."
+
+        - alert: BackendReplicasUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{namespace="devops-app", deployment="backend"}
+              <
+            kube_deployment_spec_replicas{namespace="devops-app", deployment="backend"}
+          for: 1m
+          labels:
+            severity: critical
+            app: devops-app
+          annotations:
+            summary: Backend không đủ pod sẵn sàng
+            description: "Chỉ có {{ $value }} pod sẵn sàng, ít hơn số Deployment yêu cầu."
+
+        - alert: BackendHPAAtMax
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace="devops-app", horizontalpodautoscaler="backend"}
+              >=
+            kube_horizontalpodautoscaler_spec_max_replicas{namespace="devops-app", horizontalpodautoscaler="backend"}
+          for: 2m
+          labels:
+            severity: warning
+            app: devops-app
+          annotations:
+            summary: HPA của backend đã chạm trần
+            description: "Đang chạy {{ $value }} pod, bằng maxReplicas: tải tăng thêm sẽ không có pod mới."

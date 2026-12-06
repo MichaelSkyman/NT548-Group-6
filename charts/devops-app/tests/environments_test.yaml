@@ -90,3 +90,34 @@ tests:
       - equal:
           path: spec.ingress[0].from[1].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
           value: traefik
+
+  - it: mặc định không mở backend cho namespace giám sát
+    template: networkpolicy.yaml
+    values: [../values-local.yaml]
+    documentIndex: 0
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 1 }
+
+  - it: bật giám sát chỉ thêm rule vào cổng của backend
+    template: networkpolicy.yaml
+    values: [../values-kind.yaml]
+    set:
+      networkPolicy.monitoring.enabled: true
+    documentIndex: 0
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 2 }
+      - equal:
+          path: spec.ingress[1].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: monitoring
+      - equal: { path: "spec.ingress[1].ports[0].port", value: 8000 }
+      - lengthEqual: { path: "spec.ingress[0].from", count: 2 }
+
+  - it: bật giám sát không mở frontend
+    template: networkpolicy.yaml
+    values: [../values-kind.yaml]
+    set:
+      networkPolicy.monitoring.enabled: true
+    documentIndex: 1
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 1 }
+      - lengthEqual: { path: "spec.ingress[0].from", count: 1 }
