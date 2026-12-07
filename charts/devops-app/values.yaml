@@ -55,7 +55,7 @@ frontend:
     tag: dev
     pullPolicy: IfNotPresent
   replicas: 2
-  port: 8080            # nginx-unprivileged nghe 8080 (không chạy root)
+  port: 8080            # nginx không chạy root nên nghe 8080
   servicePort: 80
   resources:
     requests: { cpu: 100m, memory: 128Mi }

@@ -40,7 +40,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        # nginx-unprivileged chạy bằng user nginx (uid 101)
+        # nginx chạy bằng user nginx (uid 101), xem frontend/Dockerfile
         runAsNonRoot: true
         runAsUser: 101
         runAsGroup: 101
