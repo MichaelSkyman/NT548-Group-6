@@ -169,3 +169,35 @@ jobs:
       # .env.example đủ các biến bắt buộc nên `config` chạy được mà không cần bí mật thật
       - run: cp .env.example .env
       - run: docker compose config --quiet
+  k8s-e2e:
+    name: Kubernetes e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: 
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1.15.1
+        with:
+          install_only: true
+          version: v0.33.0
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.20.0
+      - name: create cluster
+        run: bash scripts/local-up.sh
+      - name: network policy test
+        run: bash scripts/netpol-test.sh
+      - name: rerun no build 
+        run: bash scripts/local-up.sh --skip-build
+      - name: smoke test
+        run: bash scripts/smoke-test.sh http://localhost:8088
+      - name: diagnostics
+        if: failure()
+        run: |
+          ctx=kind-nt548
+          kubectl --context "$ctx" get pods -A -o wide
+          kubectl --context "$ctx" -n devops-app get events --sort-by=.lastTimestamp
+          kubectl --context "$ctx" -n devops-app describe pods
+          for pod in $(kubectl --context "$ctx" -n devops-app get pods -o jsonpath='{.items[*].metadata.name}'); do
+            echo "=== $pod ==="
+            kubectl --context "$ctx" -n devops-app logs "$pod" --all-containers --prefix || true
+          done
