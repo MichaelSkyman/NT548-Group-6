@@ -69,6 +69,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # npm ci cài đúng theo package-lock.json (khác npm install, không tự sửa lock file)
       - run: npm ci
+      # Chỉ thư viện đi vào bản build; lỗ hổng của công cụ dev không chặn PR
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run build
 
@@ -200,4 +202,31 @@ jobs:
           for pod in $(kubectl --context "$ctx" -n devops-app get pods -o jsonpath='{.items[*].metadata.name}'); do
             echo "=== $pod ==="
             kubectl --context "$ctx" -n devops-app logs "$pod" --all-containers --prefix || true
+          done
+
+  # Quét bí mật trong lịch sử git và lỗ hổng của 2 image
+  security:
+    name: Security scan (gitleaks, Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks cần cả lịch sử git
+      # PR: quét commit mới của PR. Push lên main: quét toàn bộ lịch sử.
+      - name: gitleaks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          range=()
+          if [ -n "$BASE_SHA" ]; then range=("--log-opts=$BASE_SHA..HEAD"); fi
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --config /repo/.gitleaks.toml --redact --verbose "${range[@]}"
+      # Lỗi khi image có lỗ hổng CRITICAL đã có bản sửa
+      - name: trivy
+        run: |
+          for app in backend frontend; do
+            docker build --pull -t "$app:scan" "$app"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+              image --severity CRITICAL --ignore-unfixed --exit-code 1 "$app:scan"
           done
