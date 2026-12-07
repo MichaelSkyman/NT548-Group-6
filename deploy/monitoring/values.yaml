@@ -1,0 +1,65 @@
+# Values của kube-prometheus-stack (release `monitoring`, namespace `monitoring`).
+# Dùng chung cho kind và EKS. Cài bằng: bash scripts/setup-monitoring.sh --context <CTX>
+
+# Không dùng: không có kênh nhận thông báo; xem cảnh báo ở giao diện Prometheus và Grafana.
+alertmanager:
+  enabled: false
+
+# EKS không cho truy cập control plane, và kube-proxy chỉ mở metrics ở localhost.
+# Để bật thì các target này luôn DOWN và sinh cảnh báo giả.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Nhận mọi ServiceMonitor và PrometheusRule, không đòi nhãn của release này
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    # Không khai báo storageSpec: dữ liệu nằm trong emptyDir. EKS chưa cài EBS CSI driver, và PVC
+    # còn lại sau teardown sẽ thành ổ EBS mồ côi.
+    retention: 6h
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { cpu: 500m, memory: 1Gi }
+
+grafana:
+  # Secret do scripts/setup-monitoring.sh tạo với mật khẩu ngẫu nhiên.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  # Chỉ truy cập qua `kubectl port-forward`, không phơi ra Internet.
+  ingress:
+    enabled: false
+  resources:
+    requests: { cpu: 50m, memory: 384Mi }
+    limits: { cpu: 500m, memory: 640Mi }
+  sidecar:
+    resources:
+      requests: { cpu: 10m, memory: 80Mi }
+      limits: { cpu: 100m, memory: 160Mi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 256Mi }
+  prometheusConfigReloader:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { cpu: 100m, memory: 64Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 48Mi }
+    limits: { cpu: 100m, memory: 128Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { cpu: 100m, memory: 64Mi }

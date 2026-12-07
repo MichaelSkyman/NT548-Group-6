@@ -1,0 +1,17 @@
+# ServiceMonitor, cảnh báo và dashboard của ứng dụng. Cần CRD của kube-prometheus-stack.
+# Áp dụng: kubectl apply -k deploy/monitoring   (values.yaml là của Helm, không nằm ở đây)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - servicemonitor.yaml
+  - rules.yaml
+configMapGenerator:
+  # Sidecar của Grafana tự nạp mọi ConfigMap mang nhãn grafana_dashboard=1
+  - name: grafana-dashboard-devops-app
+    namespace: monitoring
+    files:
+      - devops-app.json=dashboard.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

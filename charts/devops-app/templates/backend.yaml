@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: backend
+    {{- include "devops-app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.hpa.enabled }}
+  replicas: {{ .Values.backend.replicas }}
+  {{- end }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      app: backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: backend
+      annotations:
+        # Đổi cấu hình => pod được tạo lại để nhận biến môi trường mới.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      # Ứng dụng không gọi Kubernetes API nên không cần token trong pod.
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ include "devops-app.terminationGracePeriod" . }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        {{- include "devops-app.topologySpread" (dict "app" "backend" "keys" .Values.topologySpread.keys) | trim | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "devops-app.backendPodSecurityContext" . | nindent 8 }}
+      initContainers:
+        {{- include "devops-app.waitForDb" . | nindent 8 }}
+      containers:
+        - name: backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          {{- include "devops-app.preStop" . | trim | nindent 10 }}
+          ports:
+            - containerPort: {{ .Values.backend.port }}
+              name: http
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: {{ .Values.secretName }}
+          env:
+            # Nơi các worker gunicorn gộp số liệu Prometheus (xem backend/gunicorn.conf.py).
+            # Chỉ đặt cho Deployment, không đặt cho Job migrate và seed.
+            - name: PROMETHEUS_MULTIPROC_DIR
+              value: /tmp/prometheus
+          securityContext:
+            {{- include "devops-app.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            # gunicorn ghi file tạm vào /tmp; root filesystem chỉ đọc nên cần emptyDir.
+            - name: tmp
+              mountPath: /tmp
+            {{- include "devops-app.rdsCaMount" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          # Startup: chờ process lên (tối đa 60 giây). Xong mới bắt đầu readiness và liveness.
+          startupProbe:
+            httpGet:
+              path: /api/live
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          # Readiness: kiểm tra cả DB. Lỗi => pod ngừng nhận traffic (không bị restart).
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+          # Liveness: chỉ kiểm tra process còn sống (/api/live không chạm DB),
+          # để DB chập chờn không làm Kubernetes restart toàn bộ backend.
+          livenessProbe:
+            httpGet:
+              path: /api/live
+              port: http
+            periodSeconds: 20
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- include "devops-app.rdsCaVolume" . | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: backend
+    {{- include "devops-app.labels" . | nindent 4 }}
+  {{- with .Values.backend.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: {{ .Values.backend.port }}
+      targetPort: http

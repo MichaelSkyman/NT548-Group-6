@@ -1,0 +1,10 @@
+# metrics-server trên kind (cho HPA). Kubelet của kind dùng chứng chỉ tự ký nên phải bỏ kiểm TLS;
+# chỉ dùng ở local.
+args:
+  - --kubelet-insecure-tls
+nodeSelector:
+  node-role.kubernetes.io/control-plane: ""
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule

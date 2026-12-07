@@ -1,0 +1,16 @@
+# Traefik trên kind (scripts/local-up.sh). Đóng vai ALB nên đặt trên control-plane, ngoài các worker.
+service:
+  spec:
+    type: NodePort
+# Trùng containerPort trong deploy/kind/cluster.yaml
+ports:
+  web:
+    nodePort: 30080
+  websecure:
+    nodePort: 30443
+nodeSelector:
+  node-role.kubernetes.io/control-plane: ""
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
