@@ -110,8 +110,13 @@ BACKEND_REPO="$(ecr_url backend)"
 FRONTEND_REPO="$(ecr_url frontend)"
 ECR_REGISTRY="${BACKEND_REPO%%/*}"
 
-VPC_CIDR="$(aws ec2 describe-vpcs --vpc-ids "$VPC_ID" --query 'Vpcs[0].CidrBlock' --output text)"
-echo "cluster=$CLUSTER_NAME  vpc=$VPC_ID ($VPC_CIDR)  tag=$IMAGE_TAG"
+# ALB (target-type ip) gửi request từ public subnet. NetworkPolicy chỉ cho các dải này.
+mapfile -t ALB_CIDRS < <(aws ec2 describe-subnets \
+  --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:kubernetes.io/role/elb,Values=1" \
+  --query 'Subnets[].CidrBlock' --output text | tr -s '[:space:]' '\n')
+[ -n "${ALB_CIDRS[0]:-}" ] || die "Không tìm thấy public subnet (tag kubernetes.io/role/elb=1) trong $VPC_ID"
+ALB_INGRESS_FROM="$(python3 -c 'import json,sys; print(json.dumps([{"ipBlock":{"cidr":c}} for c in sys.argv[1:]]))' "${ALB_CIDRS[@]}")"
+echo "cluster=$CLUSTER_NAME  vpc=$VPC_ID  alb-subnets=${ALB_CIDRS[*]}  tag=$IMAGE_TAG"
 
 # ---------- 2. kubectl ----------
 log "Kết nối kubectl tới cluster"
@@ -212,7 +217,7 @@ helm upgrade --install "$RELEASE" charts/devops-app \
   --set backend.image.tag="$IMAGE_TAG" \
   --set frontend.image.repository="$FRONTEND_REPO" \
   --set frontend.image.tag="$IMAGE_TAG" \
-  --set "networkPolicy.ingressFrom[0].ipBlock.cidr=$VPC_CIDR" \
+  --set-json "networkPolicy.ingressFrom=$ALB_INGRESS_FROM" \
   "${TLS_ARGS[@]}" \
   "${MONITORING_ARGS[@]}" \
   --atomic --timeout 10m

@@ -2,7 +2,7 @@
 #   config.DB_HOST, database.externalName   = output `rds_address` của Terraform
 #   backend.image.repository / frontend.image.repository = URL ECR (output `ecr_repository_urls`)
 #   backend.image.tag / frontend.image.tag  = tag theo commit SHA
-#   networkPolicy.ingressFrom[0].ipBlock.cidr = CIDR của VPC
+#   networkPolicy.ingressFrom                = CIDR của các public subnet (nơi ALB nằm)
 #   ingress.alb.certificateArn, ingress.host  = chỉ khi chạy với --certificate-arn / --host
 config:
   DB_HOST: REPLACE_WITH_RDS_ENDPOINT   # ghi đè bằng --set; để nguyên placeholder thì deploy sẽ lỗi rõ ràng ở DB
@@ -43,9 +43,12 @@ ingress:
     # ALB mặc định chờ 300 giây khi gỡ target; pod chỉ sống tối đa shutdown.gracePeriodSeconds.
     alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
 
-# Với ALB target-type ip, traffic đến từ ENI của ALB trong VPC (không phải từ pod),
-# nên nguồn cho phép là CIDR của VPC.
+# Với ALB target-type ip, traffic đến từ ENI của ALB trong public subnet. Chỉ cho đúng các dải đó:
+# pod cũng nhận IP trong VPC, nên cho cả CIDR của VPC thì pod lạ vẫn vào được.
+# Mặc định khớp public_subnet_cidrs của infra/modules/network.
 networkPolicy:
   ingressFrom:
     - ipBlock:
-        cidr: 10.0.0.0/16
+        cidr: 10.0.1.0/24
+    - ipBlock:
+        cidr: 10.0.2.0/24

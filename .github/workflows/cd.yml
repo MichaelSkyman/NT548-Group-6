@@ -85,7 +85,7 @@ jobs:
       - name: Kubeconfig
         run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$PROJECT"
 
-      # --reset-then-reuse-values: giữ các giá trị lần cài đầu (địa chỉ RDS, URL ECR, CIDR VPC...)
+      # --reset-then-reuse-values: giữ các giá trị lần cài đầu (địa chỉ RDS, URL ECR, CIDR của ALB...)
       # nhưng vẫn nhận giá trị mặc định mới nếu chart có thêm khoá. Nhờ vậy pipeline không cần biết
       # địa chỉ RDS và không cần quyền đọc RDS. Chỉ ghi đè tag image.
       # --atomic: nâng cấp lỗi (kể cả Job migrate lỗi) thì tự rollback về bản trước.
