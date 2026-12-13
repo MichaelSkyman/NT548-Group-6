@@ -21,7 +21,9 @@ class QuizService:
         for question in selected:
             order = list(range(len(question.options)))
             random.shuffle(order)
-            token_questions.append({"id": question.id, "order": order})
+            token_questions.append({
+                "id": question.id, "order": order, "version": question.updated_at.isoformat(),
+            })
             public_questions.append(
                 {
                     "id": question.id,
@@ -66,30 +68,50 @@ class QuizService:
         questions = {question.id: question for question in QuestionRepository.by_ids(question_ids)}
         correct = 0
         answered = 0
+        details = []
         for item in token_questions:
             question = questions.get(item["id"])
-            if question is None:
+            order = item["order"]
+            if question is None or len(order) != len(question.options):
                 continue
-            submitted = answers.get(str(question.id), answers.get(question.id))
-            if submitted is None:
+            if "version" in item and item["version"] != question.updated_at.isoformat():
                 continue
-            try:
-                submitted = int(submitted)
-                original_index = item["order"][submitted]
-            except (TypeError, ValueError, IndexError):
-                continue
-            answered += 1
-            if original_index == question.correct_answer:
-                correct += 1
-        total = len(token_questions)
+            correct_option = order.index(question.correct_answer)
+            submitted = cls._selected_option(answers.get(str(question.id), answers.get(question.id)), len(order))
+            status = "unanswered"
+            if submitted is not None:
+                answered += 1
+                status = "correct" if submitted == correct_option else "incorrect"
+                correct += submitted == correct_option
+            details.append({
+                "id": question.id,
+                "selected_option": submitted,
+                "correct_option": correct_option,
+                "explanation": question.explanation,
+                "status": status,
+            })
+        total = len(details)
         return {
             "topic": attempt.get("topic"),
             "score": round((correct / total * 100) if total else 0, 2),
             "correct": correct,
-            "incorrect": total - correct,
+            "incorrect": answered - correct,
+            "unanswered": total - answered,
             "answered": answered,
             "total": total,
+            "details": details,
         }
+
+    @staticmethod
+    def _selected_option(value, option_count):
+        if isinstance(value, str):
+            try:
+                value = int(value)
+            except ValueError:
+                return None
+        if type(value) is int and 0 <= value < option_count:
+            return value
+        return None
 
     @staticmethod
     def _serializer():

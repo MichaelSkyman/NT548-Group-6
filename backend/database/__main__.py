@@ -41,7 +41,7 @@ def check():
 
 @cli.command()
 def seed():
-    """Insert missing demo topics/questions without overwriting existing content."""
+    """Insert missing demo rows and refresh the original demo lessons."""
     engine = build_engine()
     try:
         with session_scope(engine) as session:

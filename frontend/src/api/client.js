@@ -96,7 +96,7 @@ export const publicApi = {
 
   // POST /api/quiz/submit  body { quiz_token, answers }
   //   answers: OBJECT { [questionId]: optionIndex }
-  // -> { topic, score, correct, incorrect, answered, total }
+  // -> { topic, score, correct, incorrect, unanswered, answered, total, details }
   submitQuiz: (quizToken, answers) => {
     return request(`/api/quiz/submit`, {
       method: 'POST',

@@ -57,6 +57,14 @@ export default function QuizPage() {
   const q = questions[current]
   const options = q.options || []
   const isLast = current === total - 1
+  const unanswered = total - answeredCount
+
+  function handleSubmit() {
+    if (unanswered > 0 && !window.confirm(`Bạn còn ${unanswered} câu chưa trả lời. Bạn có muốn nộp bài không?`)) {
+      return
+    }
+    void submit()
+  }
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8 flex flex-col gap-8">
@@ -101,6 +109,7 @@ export default function QuizPage() {
                   name={`q-${q.id}`}
                   className="sr-only"
                   checked={selected}
+                  disabled={submitting}
                   onChange={() => selectAnswer(q.id, idx)}
                 />
                 <div
@@ -133,7 +142,7 @@ export default function QuizPage() {
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 font-mono">Danh sách câu</span>
             <div className="flex items-center gap-3 text-xs text-slate-500">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-indigo-600" /> Đã trả lời ({answeredCount})</span>
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded border border-slate-300 bg-slate-50" /> Chưa ({total - answeredCount})</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded border border-slate-300 bg-slate-50" /> Chưa trả lời ({unanswered})</span>
             </div>
           </div>
           <div className="grid grid-cols-8 sm:grid-cols-10 gap-2 pt-1">
@@ -191,7 +200,7 @@ export default function QuizPage() {
             )}
             <button
               type="button"
-              onClick={submit}
+              onClick={handleSubmit}
               disabled={submitting || answeredCount === 0}
               title={answeredCount === 0 ? 'Hãy trả lời ít nhất 1 câu' : 'Nộp bài'}
               className={`w-full sm:w-auto px-6 py-2.5 rounded-lg font-medium text-sm transition-colors flex items-center justify-center gap-1.5 shadow-sm ${

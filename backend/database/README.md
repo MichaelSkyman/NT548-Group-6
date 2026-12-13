@@ -10,7 +10,7 @@ Flask + PostgreSQL 15 cho mô hình Guest học/làm quiz tự do, Admin đăng 
 | `app/models.py` | Import lại model chuẩn cho API, không định nghĩa bảng lần hai |
 | `database/connection.py` | URL, SSL/pool, Session; hỗ trợ DB_USERNAME và DB_USER |
 | `database/__main__.py` | CLI migrate/check/seed/create-admin |
-| `database/seed_data.json` | 5 chủ đề, 10 câu hỏi tiếng Việt |
+| `database/seed_data.json` | 5 chủ đề có video, ví dụ thực hành và 40 câu hỏi tiếng Việt |
 | `migrations/versions/` | Một chuỗi migration, có bước hòa giải schema backend cũ |
 | `seed.py` | Entry point tương thích, gọi chung seed; Admin phải cấu hình rõ |
 | `../compose.yaml` (từ repo root: `compose.yaml`) | PostgreSQL local và container CLI |
@@ -59,7 +59,7 @@ erDiagram
 - Khóa ngoại và index trên topic_id; **xóa Topic sẽ xóa tất cả câu hỏi thuộc Topic**.
 - Admin có username chữ thường, mật khẩu tối thiểu 12 ký tự, hash scrypt; token_version phục vụ vô hiệu hóa JWT khi đăng xuất. Không có Admin/mật khẩu mặc định.
 - Timestamp timezone UTC; updated_at được SQLAlchemy cập nhật khi ghi. SQL thủ công cần tự đặt updated_at = now().
-- Guest không có bảng tài khoản, profile hay lịch sử cá nhân. API public phải dùng serializer của service, không trả correct_answer hoặc hash Admin.
+- Guest không có bảng tài khoản, profile hay lịch sử cá nhân. API chỉ trả đáp án đúng và giải thích sau khi nộp quiz.
 
 ## Local bằng Docker Compose
 
@@ -75,7 +75,7 @@ docker compose run --rm database python -m database create-admin --username admi
 docker compose run --rm database python -m database check
 ```
 
-create-admin hỏi và xác nhận mật khẩu. migrate/seed chạy lại an toàn; seed không ghi đè nội dung đã sửa, không tạo Admin. PostgreSQL bind 127.0.0.1 và lưu vào volume postgres_data. docker compose down giữ volume. Đổi biến POSTGRES_* không tự cập nhật tài khoản trong volume đã khởi tạo.
+create-admin hỏi và xác nhận mật khẩu. Có thể chạy lại migrate/seed. Seed bổ sung câu hỏi còn thiếu và cập nhật bài học còn nguyên nội dung mẫu cũ. Video đã lưu được giữ lại. Lệnh seed này chỉ xử lý nội dung demo. PostgreSQL bind 127.0.0.1 và lưu vào volume postgres_data. docker compose down giữ volume. Đổi biến POSTGRES_* không tự cập nhật tài khoản trong volume đã khởi tạo.
 
 ## Chạy backend bằng Python
 
@@ -137,4 +137,4 @@ $env:TEST_DATABASE_URL = 'postgresql+psycopg://USER:URL_ENCODED_PASSWORD@localho
 python -m pytest -q
 ```
 
-Không đặt TEST_DATABASE_URL thì skip các bài cần PostgreSQL. Dùng DB test riêng có quyền CREATE SCHEMA: test tạo schema ngẫu nhiên, chạy migration/seed/API rồi dọn đúng schema đó. Lần kiểm tra local gần nhất: **29 test đạt, 12 test PostgreSQL bị skip**. Bộ test tích hợp phải chạy lại với PostgreSQL để xác nhận migration/seed/API trên DB thật.
+Không đặt TEST_DATABASE_URL thì skip các bài cần PostgreSQL. Dùng DB test riêng có quyền CREATE SCHEMA: test tạo schema ngẫu nhiên, chạy migration/seed/API rồi dọn đúng schema đó. Đã chạy **38 test đạt, không skip** với PostgreSQL 15 tạm, gồm nâng cấp từ cả ba revision của hai nhánh, giữ mật khẩu/nội dung và kiểm tra backend sau migration.

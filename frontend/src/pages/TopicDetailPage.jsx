@@ -6,12 +6,22 @@ import { topicMeta } from '../lib/topicMeta'
 import { LoadingBlock, ErrorBlock } from '../components/StateBlock'
 import Icon from '../components/Icon'
 
-// Lấy id video YouTube từ nhiều dạng URL để nhúng iframe.
-function youtubeEmbed(url = '') {
-  const m = String(url).match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{11})/,
-  )
-  return m ? `https://www.youtube.com/embed/${m[1]}` : null
+function youtubeVideoId(url) {
+  try {
+    const { protocol, hostname, pathname, searchParams } = new URL(url)
+    if (protocol !== 'https:') return null
+    const [, section, pathId] = pathname.split('/')
+    let id
+    if (['youtu.be', 'www.youtu.be'].includes(hostname)) {
+      id = section
+    } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(hostname)) {
+      if (section === 'watch') id = searchParams.get('v')
+      if (['embed', 'shorts', 'live'].includes(section)) id = pathId
+    }
+    return id && /^[\w-]{11}$/.test(id) ? id : null
+  } catch {
+    return null
+  }
 }
 
 export default function TopicDetailPage() {
@@ -56,7 +66,7 @@ export default function TopicDetailPage() {
   if (!topic) return null
 
   const meta = topicMeta(topic)
-  const embed = youtubeEmbed(topic.video_url || topic.youtube_url || topic.video || '')
+  const videoId = youtubeVideoId(topic.video_url || topic.youtube_url || topic.video)
 
   return (
     <>
@@ -89,19 +99,32 @@ export default function TopicDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
           {/* Cột trái */}
           <article className="lg:col-span-8 flex flex-col gap-space-lg">
-            {embed && (
+            {videoId ? (
               <div className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden border border-outline-variant/40">
                 <div className="relative w-full aspect-video bg-slate-950">
                   <iframe
                     className="absolute inset-0 w-full h-full"
-                    src={embed}
+                    src={`https://www.youtube.com/embed/${videoId}`}
                     title={`Video: ${topic.name || topic.title}`}
                     frameBorder="0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
                 </div>
+                <a
+                  href={`https://www.youtube.com/watch?v=${videoId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block px-space-md py-3 text-secondary font-medium hover:underline"
+                >
+                  Xem trên YouTube
+                </a>
               </div>
+            ) : (
+              <p className="flex items-center gap-2 rounded-xl border border-outline-variant/40 bg-surface-container-low p-space-md text-on-surface-variant">
+                <Icon name="videocam_off" />
+                <span>Chưa có video</span>
+              </p>
             )}
 
             <section className="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm border border-outline-variant/40">

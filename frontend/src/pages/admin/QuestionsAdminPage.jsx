@@ -4,8 +4,8 @@ import { useAdminTopics } from '../../hooks/useAdminTopics'
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '../../components/StateBlock'
 import Icon from '../../components/Icon'
 
-const LETTERS = ['A', 'B', 'C', 'D']
-const emptyForm = () => ({ topic_id: '', question_text: '', options: ['', '', '', ''], correct_answer: 0 })
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+const emptyForm = () => ({ topic_id: '', question_text: '', options: ['', '', '', ''], correct_answer: 0, explanation: '' })
 
 export default function QuestionsAdminPage() {
   const { topics } = useAdminTopics()
@@ -54,8 +54,9 @@ export default function QuestionsAdminPage() {
     setForm({
       topic_id: it.topic_id ?? '',
       question_text: it.question_text || it.question || '',
-      options: opts.slice(0, 4),
+      options: opts,
       correct_answer: Number(it.correct_answer ?? 0),
+      explanation: it.explanation ?? '',
     })
     setFormError(null)
     setMode('edit')
@@ -100,6 +101,7 @@ export default function QuestionsAdminPage() {
       question_text: form.question_text.trim(),
       options: nonEmpty,
       correct_answer: nonEmpty.indexOf(correctText),
+      explanation: form.explanation.trim(),
     }
     const res = editingId ? await updateQuestion(editingId, payload) : await createQuestion(payload)
     if (res !== null) closePanel()
@@ -121,6 +123,7 @@ export default function QuestionsAdminPage() {
             question_text: 'Câu hỏi mẫu?',
             options: ['Đáp án A', 'Đáp án B', 'Đáp án C', 'Đáp án D'],
             correct_answer: 0,
+            explanation: 'Giải thích vì sao đáp án A đúng.',
           },
         ],
         null,
@@ -346,6 +349,16 @@ export default function QuestionsAdminPage() {
                 )
               })}
             </div>
+
+            <label className="flex flex-col gap-1.5 font-label-md text-label-md font-medium text-on-surface">
+              Giải thích đáp án (không bắt buộc)
+              <textarea
+                rows="3"
+                value={form.explanation}
+                onChange={(e) => setForm((f) => ({ ...f, explanation: e.target.value }))}
+                className="w-full p-3 bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg border-0 focus:ring-2 focus:ring-secondary outline-none resize-y"
+              />
+            </label>
 
             <div className="flex items-center justify-end gap-space-sm pt-space-xs">
               <button type="button" onClick={closePanel} className="h-10 px-4 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-lg text-label-lg font-medium rounded-lg transition-colors">

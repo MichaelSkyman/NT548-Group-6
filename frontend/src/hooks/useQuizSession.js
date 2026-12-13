@@ -5,7 +5,7 @@
 //   1. getQuiz(slug) -> { title, topic, questions:[{id, question_text, options}], quiz_token }
 //   2. người dùng chọn đáp án -> answers = { [questionId]: optionIndex }
 //   3. submitQuiz(quiz_token, answers)
-//        -> { topic, score, correct, incorrect, answered, total }
+//        -> { topic, score, correct, incorrect, unanswered, answered, total, details }
 
 import { useCallback, useMemo, useState } from 'react'
 import { publicApi } from '../api/client'
