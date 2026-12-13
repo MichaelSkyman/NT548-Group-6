@@ -31,9 +31,18 @@
   }
 }
 
-/* Ẩn scrollbar cho đồng bộ với bản thiết kế Stitch. */
+/* Ẩn scrollbar cho đồng bộ với bản thiết kế Stitch — áp dụng mọi trình duyệt. */
+html {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE / Edge cũ */
+}
+* {
+  scrollbar-width: none; /* Firefox: ẩn cả scrollbar của các panel con (vd cột quiz) */
+}
 ::-webkit-scrollbar {
-  display: none;
+  display: none; /* Chrome / Safari / Edge Chromium */
+  width: 0;
+  height: 0;
 }
 
 /* Nội dung bài học render từ Markdown. */
