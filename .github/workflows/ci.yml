@@ -1,0 +1,232 @@
+# CI: kiểm tra code mỗi khi có Pull Request hoặc push lên main.
+# Không dùng secret, không đụng AWS: chạy được trên PR từ bất kỳ ai.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Hai lần chạy cho cùng một nhánh thì huỷ lần cũ, đỡ tốn phút chạy
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Quyền tối thiểu cho GITHUB_TOKEN: chỉ đọc code
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (pytest, Python 3.12)
+    runs-on: ubuntu-latest
+    services:
+      # PostgreSQL thật để chạy cả 12 test tích hợp (nếu thiếu thì bị skip)
+      postgres:
+        image: postgres:15.20
+        env:
+          POSTGRES_DB: testdb
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d testdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:ci-only-password@localhost:5432/testdb
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # Cùng phiên bản với image production (backend/Dockerfile)
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: pytest
+        run: pytest -q --cov=app --cov=database --cov-report=term-missing
+
+  frontend:
+    name: Frontend (lint, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Cùng phiên bản với stage build trong frontend/Dockerfile
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # npm ci cài đúng theo package-lock.json (khác npm install, không tự sửa lock file)
+      - run: npm ci
+      # Chỉ thư viện đi vào bản build; lỗ hổng của công cụ dev không chặn PR
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run lint
+      - run: npm run build
+
+  docker:
+    name: Docker build (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            context: backend
+          - name: frontend
+            context: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # Chỉ build để chắc Dockerfile không hỏng, KHÔNG push. Push ECR là việc của cd.yml.
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: false
+          platforms: linux/amd64
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  terraform:
+    name: Terraform (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [infra, infra/bootstrap]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          # Bản tối thiểu mà code yêu cầu (required_version >= 1.10)
+          terraform_version: "1.10.5"
+      - name: fmt
+        run: terraform fmt -check -recursive -diff
+      # -backend=false: không cần bucket S3 hay quyền AWS để kiểm cú pháp
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
+  helm:
+    name: Helm (lint, kubeconform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.20.0
+      # values-eks.yaml còn placeholder (values.schema.json chặn) nên thêm giá trị giả ở ci/
+      - name: helm lint
+        run: |
+          helm lint charts/devops-app -f charts/devops-app/values-local.yaml
+          helm lint charts/devops-app -f charts/devops-app/values-kind.yaml
+          helm lint charts/devops-app -f charts/devops-app/values-eks.yaml -f charts/devops-app/ci/eks-values.yaml
+      # Test các bất biến của chart (thứ tự hook, probe, bảo mật pod...), xem charts/devops-app/tests/
+      - name: helm unittest
+        run: |
+          # Image chạy bằng uid 1000 và luôn tạo thư mục __snapshot__ cạnh file test
+          mkdir -p charts/devops-app/tests/__snapshot__
+          chmod 777 charts/devops-app/tests/__snapshot__
+          docker run --rm -v "$PWD/charts:/apps" helmunittest/helm-unittest:3.20.2-1.1.0 devops-app
+      # Render chart ra YAML rồi kiểm theo JSON schema của Kubernetes 1.35 (phiên bản EKS đang dùng).
+      # -strict: báo lỗi cả khi có trường lạ (thường là gõ sai tên trường).
+      - name: kubeconform
+        run: |
+          set -o pipefail # helm template lỗi thì bước này phải đỏ
+          kubeconform() {
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -kubernetes-version 1.35.0 -
+          }
+          chart=charts/devops-app
+          helm template ci "$chart" -n devops-app -f "$chart/values-local.yaml" | kubeconform
+          helm template ci "$chart" -n devops-app -f "$chart/values-kind.yaml" | kubeconform
+          helm template ci "$chart" -n devops-app -f "$chart/values-eks.yaml" -f "$chart/ci/eks-values.yaml" | kubeconform
+
+  shell:
+    name: Shell scripts (shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # shellcheck có sẵn trên runner ubuntu-latest
+      - run: shellcheck -x scripts/*.sh
+      # Cú pháp bash (shellcheck không bắt hết mọi lỗi cú pháp)
+      - run: for f in scripts/*.sh; do bash -n "$f"; done
+
+  compose:
+    name: Compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # .env.example đủ các biến bắt buộc nên `config` chạy được mà không cần bí mật thật
+      - run: cp .env.example .env
+      - run: docker compose config --quiet
+  k8s-e2e:
+    name: Kubernetes e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: 
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1.15.1
+        with:
+          install_only: true
+          version: v0.33.0
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.20.0
+      - name: create cluster
+        run: bash scripts/local-up.sh
+      - name: network policy test
+        run: bash scripts/netpol-test.sh
+      - name: rerun no build 
+        run: bash scripts/local-up.sh --skip-build
+      - name: smoke test
+        run: bash scripts/smoke-test.sh http://localhost:8088
+      - name: diagnostics
+        if: failure()
+        run: |
+          ctx=kind-nt548
+          kubectl --context "$ctx" get pods -A -o wide
+          kubectl --context "$ctx" -n devops-app get events --sort-by=.lastTimestamp
+          kubectl --context "$ctx" -n devops-app describe pods
+          for pod in $(kubectl --context "$ctx" -n devops-app get pods -o jsonpath='{.items[*].metadata.name}'); do
+            echo "=== $pod ==="
+            kubectl --context "$ctx" -n devops-app logs "$pod" --all-containers --prefix || true
+          done
+
+  # Quét bí mật trong lịch sử git và lỗ hổng của 2 image
+  security:
+    name: Security scan (gitleaks, Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks cần cả lịch sử git
+      # PR: quét commit mới của PR. Push lên main: quét toàn bộ lịch sử.
+      - name: gitleaks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          range=()
+          if [ -n "$BASE_SHA" ]; then range=("--log-opts=$BASE_SHA..HEAD"); fi
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --config /repo/.gitleaks.toml --redact --verbose "${range[@]}"
+      # Lỗi khi image có lỗ hổng CRITICAL đã có bản sửa
+      - name: trivy
+        run: |
+          for app in backend frontend; do
+            docker build --pull -t "$app:scan" "$app"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+              image --severity CRITICAL --ignore-unfixed --exit-code 1 "$app:scan"
+          done

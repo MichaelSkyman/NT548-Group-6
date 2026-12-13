@@ -1,0 +1,62 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.coverage
+htmlcov/
+instance/
+.tmp/
+node_modules/
+dist/
+*.pem
+k8s/database/secret.yaml
+k8s/secrets.local.yaml
+# helm-unittest tự tạo khi chạy test chart
+charts/**/__snapshot__/
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Terraform
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+# tfvars chứa db_password, chỉ commit file mẫu
+*.tfvars
+*.tfvars.json
+!*.example.tfvars
+# Kubeconfig / credentials
+kubeconfig*
+*.key
+# Binary cài đặt tải về
+*.deb
+# Backend (Flask)
+venv/
+# Frontend (React)
+build/
+npm-debug.log*
+yarn-error.log*
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Context nội bộ cho agent và kế hoạch làm việc: giữ ở máy, không đưa lên remote
+/AGENTS.md
+/CLAUDE.md
+/docs/AGENT_CONTEXT.md
+/docs/PLAN.md
+/docs/INFRA_TASKS_JUNIOR.md
+/docs/plan_context.md
+/docs/context/

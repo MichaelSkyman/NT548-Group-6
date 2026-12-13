@@ -1,0 +1,60 @@
+suite: Ingress và HTTPS
+templates: [ingress.yaml]
+tests:
+  - it: mặc định không có TLS
+    values: [../values-kind.yaml]
+    asserts:
+      - notExists: { path: spec.tls }
+      - notExists: { path: metadata.annotations }
+
+  - it: bật TLS thì Traefik dùng Secret và cert-manager cấp chứng chỉ
+    values: [../values-kind.yaml]
+    set:
+      ingress.host: devops.localhost
+      ingress.tls.enabled: true
+      ingress.tls.clusterIssuer: devops-local-ca
+    asserts:
+      - equal: { path: "spec.tls[0].hosts[0]", value: devops.localhost }
+      - equal: { path: "spec.tls[0].secretName", value: devops-app-tls }
+      - equal: { path: "spec.rules[0].host", value: devops.localhost }
+      - equal: { path: 'metadata.annotations["cert-manager.io/cluster-issuer"]', value: devops-local-ca }
+
+  - it: TLS không có host thì không render được
+    values: [../values-kind.yaml]
+    set:
+      ingress.tls.enabled: true
+    asserts:
+      - failedTemplate: { errorPattern: ingress.host }
+
+  - it: EKS không có chứng chỉ thì ALB chỉ nghe HTTP
+    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    asserts:
+      - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/listen-ports"]', value: '[{"HTTP": 80}]' }
+      - notExists: { path: 'metadata.annotations["alb.ingress.kubernetes.io/certificate-arn"]' }
+      - notExists: { path: 'metadata.annotations["alb.ingress.kubernetes.io/ssl-redirect"]' }
+
+  - it: EKS có chứng chỉ thì bật HTTPS và chuyển hướng
+    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    set:
+      ingress.alb.certificateArn: arn:aws:acm:us-east-1:000000000000:certificate/ci-fake
+    asserts:
+      - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/listen-ports"]', value: '[{"HTTP": 80}, {"HTTPS": 443}]' }
+      - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/ssl-redirect"]', value: "443" }
+      - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/certificate-arn"]', value: "arn:aws:acm:us-east-1:000000000000:certificate/ci-fake" }
+      - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/ssl-policy"]', value: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 }
+      - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/target-type"]', value: ip }
+
+  - it: ALB không dùng được ingress.tls
+    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    set:
+      ingress.host: app.example.invalid
+      ingress.tls.enabled: true
+    asserts:
+      - failedTemplate: { errorPattern: certificateArn }
+
+  - it: ARN sai định dạng bị schema từ chối
+    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    set:
+      ingress.alb.certificateArn: abc
+    asserts:
+      - failedTemplate: { errorPattern: certificateArn }

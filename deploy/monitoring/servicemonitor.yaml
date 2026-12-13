@@ -1,0 +1,22 @@
+# Prometheus đọc /metrics của từng pod backend (qua Service `backend` trong namespace devops-app).
+# Nằm ngoài chart devops-app để chart vẫn cài được trên cluster không có CRD của Prometheus.
+# NetworkPolicy phải cho phép: --set networkPolicy.monitoring.enabled=true (setup-monitoring.sh làm).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: devops-app-backend
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - devops-app
+  selector:
+    matchLabels:
+      app: backend
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      # Ứng dụng có nhãn `endpoint` (mẫu route). Không bật mục này thì Prometheus ghi đè nó bằng tên
+      # cổng ("http") và đổi nhãn thật thành `exported_endpoint`, làm hỏng bộ lọc probe.
+      honorLabels: true
