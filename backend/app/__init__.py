@@ -9,6 +9,7 @@ from werkzeug.exceptions import HTTPException
 from .config import Config
 from .errors import ApiError
 from .extensions import db, jwt, migrate
+from .metrics import init_metrics
 from database.connection import database_url, engine_options
 
 
@@ -29,6 +30,7 @@ def create_app(config_object=Config):
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
+    init_metrics(app)
 
     from . import models  # noqa: F401
     from .routes import admin_bp, public_bp

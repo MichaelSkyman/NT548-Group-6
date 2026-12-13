@@ -70,6 +70,8 @@ if [ "$CLUSTER_UP" -eq 1 ]; then
   log "Xoá Ingress và ứng dụng (controller sẽ xoá ALB)"
   kubectl -n "$NAMESPACE" delete ingress --all --ignore-not-found --timeout=120s || true
   helm uninstall "$RELEASE" --namespace "$NAMESPACE" --ignore-not-found || true
+  # Giám sát (setup-monitoring.sh) không dùng Ingress hay PVC nên không để lại tài nguyên AWS
+  helm uninstall monitoring --namespace monitoring --ignore-not-found || true
   # Xoá cả namespace: dọn nốt ConfigMap/Service hook mà `helm uninstall` không theo dõi
   kubectl delete namespace "$NAMESPACE" --ignore-not-found --timeout=180s || true
 

@@ -9,6 +9,15 @@ variable "cluster_endpoint_public_access_cidrs" {
   default     = ["0.0.0.0/0"]
 }
 
+# t3.small (2 GiB) đủ cho riêng ứng dụng: khi HPA ở trần, pod của ứng dụng đã xin khoảng 1,5 GiB.
+# Buổi chạy thêm Prometheus và Grafana (scripts/setup-monitoring.sh) cần t3.medium, đặt trước khi apply:
+#   node_instance_type = "t3.medium"
+variable "node_instance_type" {
+  description = "Loại EC2 của node group"
+  type        = string
+  default     = "t3.small"
+}
+
 # EKS Cluster + Managed Node Group trong VPC do module network tạo
 # Module v20.x tương thích AWS provider ~> 5.0 (v21 yêu cầu provider >= 6.0)
 module "eks" {
@@ -56,7 +65,7 @@ module "eks" {
   eks_managed_node_groups = {
     standard-workers = {
       ami_type       = "AL2023_x86_64_STANDARD"
-      instance_types = ["t3.small"]
+      instance_types = [var.node_instance_type]
 
       min_size     = 2
       max_size     = 3
@@ -64,7 +73,7 @@ module "eks" {
 
       # Với launch template do module tạo, kubelet KHÔNG tự biết prefix delegation đã bật
       # và vẫn giới hạn 11 pod/node. Khai báo maxPods rõ ràng cho AL2023 (nodeadm).
-      # 58 là mức đủ dùng cho 2 GB RAM của t3.small; RAM mới là giới hạn thật.
+      # 58 là mức đủ dùng cho cả t3.small lẫn t3.medium; RAM mới là giới hạn thật.
       cloudinit_pre_nodeadm = [
         {
           content_type = "application/node.eks.aws"

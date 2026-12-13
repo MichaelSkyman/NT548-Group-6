@@ -14,6 +14,11 @@
 #
 # Chạy từ thư mục gốc của repo:
 #   bash scripts/deploy-eks.sh [--skip-images] [--tag TAG] [--skip-preflight] [--skip-smoke]
+#                              [--certificate-arn ARN] [--host TÊN_MIỀN]
+#   --certificate-arn  chứng chỉ ACM cùng region: ALB nghe HTTPS và chuyển HTTP sang HTTPS
+#   --host             tên miền ghi trong chứng chỉ; Ingress chỉ nhận đúng tên này
+#   Hai tham số này phải truyền lại ở mỗi lần chạy script, thiếu thì HTTPS bị tắt (cd.yml thì giữ nguyên).
+#   SMOKE_CACERT=FILE  CA để smoke test tin chứng chỉ tự ký đã import vào ACM
 # Chạy lại nhiều lần an toàn (idempotent). Muốn gỡ mọi thứ: scripts/teardown-eks.sh
 set -euo pipefail
 
@@ -32,10 +37,13 @@ SKIP_IMAGES=0
 SKIP_PREFLIGHT=0
 SKIP_SMOKE=0
 IMAGE_TAG=""
+CERTIFICATE_ARN=""
+APP_HOST=""
+SMOKE_CACERT="${SMOKE_CACERT:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
-  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -45,6 +53,8 @@ while [ $# -gt 0 ]; do
     --skip-preflight) SKIP_PREFLIGHT=1 ;;
     --skip-smoke) SKIP_SMOKE=1 ;;
     --tag) IMAGE_TAG="${2:?--tag cần một giá trị}"; shift ;;
+    --certificate-arn) CERTIFICATE_ARN="${2:?--certificate-arn cần một ARN}"; shift ;;
+    --host) APP_HOST="${2:?--host cần một tên miền}"; shift ;;
     -h | --help) usage 0 ;;
     *) echo "Tham số lạ: $1" >&2; usage 1 ;;
   esac
@@ -53,6 +63,12 @@ done
 
 log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31mLỖI: %s\033[0m\n' "$*" >&2; exit 1; }
+
+case "$CERTIFICATE_ARN" in
+  "" | arn:aws*:acm:"$AWS_REGION":*:certificate/*) ;;
+  *) die "--certificate-arn phải là ARN chứng chỉ ACM trong region $AWS_REGION" ;;
+esac
+if [ -n "$SMOKE_CACERT" ] && [ ! -f "$SMOKE_CACERT" ]; then die "Không thấy file SMOKE_CACERT=$SMOKE_CACERT"; fi
 
 # ---------- 0. Preflight và kiểm tra công cụ ----------
 if [ "$SKIP_PREFLIGHT" -eq 0 ]; then
@@ -94,8 +110,13 @@ BACKEND_REPO="$(ecr_url backend)"
 FRONTEND_REPO="$(ecr_url frontend)"
 ECR_REGISTRY="${BACKEND_REPO%%/*}"
 
-VPC_CIDR="$(aws ec2 describe-vpcs --vpc-ids "$VPC_ID" --query 'Vpcs[0].CidrBlock' --output text)"
-echo "cluster=$CLUSTER_NAME  vpc=$VPC_ID ($VPC_CIDR)  tag=$IMAGE_TAG"
+# ALB (target-type ip) gửi request từ public subnet. NetworkPolicy chỉ cho các dải này.
+mapfile -t ALB_CIDRS < <(aws ec2 describe-subnets \
+  --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:kubernetes.io/role/elb,Values=1" \
+  --query 'Subnets[].CidrBlock' --output text | tr -s '[:space:]' '\n')
+[ -n "${ALB_CIDRS[0]:-}" ] || die "Không tìm thấy public subnet (tag kubernetes.io/role/elb=1) trong $VPC_ID"
+ALB_INGRESS_FROM="$(python3 -c 'import json,sys; print(json.dumps([{"ipBlock":{"cidr":c}} for c in sys.argv[1:]]))' "${ALB_CIDRS[@]}")"
+echo "cluster=$CLUSTER_NAME  vpc=$VPC_ID  alb-subnets=${ALB_CIDRS[*]}  tag=$IMAGE_TAG"
 
 # ---------- 2. kubectl ----------
 log "Kết nối kubectl tới cluster"
@@ -140,6 +161,9 @@ helm upgrade --install metrics-server metrics-server/metrics-server \
 # ---------- 5. Namespace, Secret, ConfigMap rds-ca ----------
 log "Tạo namespace $NAMESPACE"
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+# ALB Controller gắn readiness gate vào pod mới của namespace này: pod chỉ được tính là Ready khi
+# ALB đã thấy nó healthy, nên rolling update không gỡ pod cũ quá sớm.
+kubectl label namespace "$NAMESPACE" elbv2.k8s.aws/pod-readiness-gate-inject=enabled --overwrite
 
 if [ ! -f "$SECRETS_FILE" ]; then
   log "Chưa có $SECRETS_FILE, tạo mới (khoá ngẫu nhiên; DB_USER/DB_PASSWORD lấy từ $INFRA_DIR/terraform.tfvars)"
@@ -173,6 +197,15 @@ kubectl -n "$NAMESPACE" create configmap rds-ca --from-file=global-bundle.pem="$
   --dry-run=client -o yaml | kubectl apply -f -
 
 # ---------- 6. Ứng dụng ----------
+TLS_ARGS=()
+if [ -n "$CERTIFICATE_ARN" ]; then TLS_ARGS+=(--set-string ingress.alb.certificateArn="$CERTIFICATE_ARN"); fi
+if [ -n "$APP_HOST" ]; then TLS_ARGS+=(--set-string ingress.host="$APP_HOST"); fi
+# Đã cài giám sát (setup-monitoring.sh) thì giữ NetworkPolicy mở cho Prometheus
+MONITORING_ARGS=()
+if helm status monitoring --namespace monitoring > /dev/null 2>&1; then
+  MONITORING_ARGS+=(--set networkPolicy.monitoring.enabled=true)
+fi
+
 log "Cài chart $RELEASE (Job migrate chạy trước, Job seed chạy sau)"
 # --atomic: lỗi thì tự gỡ/rollback. Các --set bên dưới được CD (cd.yml) giữ lại nhờ --reset-then-reuse-values.
 helm upgrade --install "$RELEASE" charts/devops-app \
@@ -184,7 +217,9 @@ helm upgrade --install "$RELEASE" charts/devops-app \
   --set backend.image.tag="$IMAGE_TAG" \
   --set frontend.image.repository="$FRONTEND_REPO" \
   --set frontend.image.tag="$IMAGE_TAG" \
-  --set "networkPolicy.ingressFrom[0].ipBlock.cidr=$VPC_CIDR" \
+  --set-json "networkPolicy.ingressFrom=$ALB_INGRESS_FROM" \
+  "${TLS_ARGS[@]}" \
+  "${MONITORING_ARGS[@]}" \
   --atomic --timeout 10m
 
 # ---------- 7. Địa chỉ truy cập ----------
@@ -197,10 +232,19 @@ for _ in $(seq 1 40); do
   sleep 10
 done
 
+SCHEME=http
+PORT=80
+if [ -n "$CERTIFICATE_ARN" ]; then
+  SCHEME=https
+  PORT=443
+fi
+APP_URL="$SCHEME://${APP_HOST:-$ALB_HOST}"
+
 kubectl -n "$NAMESPACE" get pods,hpa,ingress
 echo
 if [ -n "$ALB_HOST" ]; then
-  echo "Ứng dụng:  http://$ALB_HOST"
+  echo "Ứng dụng:  $APP_URL"
+  if [ -n "$APP_HOST" ]; then echo "DNS:       trỏ bản ghi CNAME (hoặc alias) $APP_HOST tới $ALB_HOST"; fi
   echo "(ALB cần thêm 1-2 phút để target healthy; nếu gặp 503 thì chờ rồi thử lại)"
 else
   echo "Chưa thấy địa chỉ ALB sau ~6 phút. Xem log controller:"
@@ -212,12 +256,16 @@ echo "Admin: tài khoản 'admin', mật khẩu trong $SECRETS_FILE"
 SMOKE_FAILED=0
 if [ -n "$ALB_HOST" ] && [ "$SKIP_SMOKE" -eq 0 ]; then
   log "Smoke test qua ALB (chờ tối đa 7 phút cho target healthy)"
+  SMOKE_ARGS=()
+  # Nối thẳng tới ALB nhưng gửi và kiểm đúng tên miền, kể cả khi DNS chưa trỏ vào ALB
+  if [ -n "$APP_HOST" ]; then SMOKE_ARGS+=(--connect-to "$APP_HOST:$PORT:$ALB_HOST:$PORT"); fi
+  if [ -n "$SMOKE_CACERT" ]; then SMOKE_ARGS+=(--cacert "$SMOKE_CACERT"); fi
   # Đọc thông tin admin trong subshell: không export ra môi trường của script, không in ra màn hình
   (
     ADMIN_USERNAME="$(sed -n 's/^ADMIN_USERNAME=//p' "$SECRETS_FILE" | head -n 1)"
     ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' "$SECRETS_FILE" | head -n 1)"
     export ADMIN_USERNAME ADMIN_PASSWORD
-    bash "$SCRIPT_DIR/smoke-test.sh" "http://$ALB_HOST" --wait 420
+    bash "$SCRIPT_DIR/smoke-test.sh" "$APP_URL" --wait 420 "${SMOKE_ARGS[@]}"
   ) || SMOKE_FAILED=1
 fi
 

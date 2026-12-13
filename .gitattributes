@@ -10,6 +10,7 @@
 *.tfvars    text eol=lf
 *.tpl       text eol=lf
 *.json      text eol=lf
+*.conf      text eol=lf
 *.py        text eol=lf
 Dockerfile* text eol=lf
 .dockerignore text eol=lf

@@ -1,0 +1,27 @@
+title = "NT548 gitleaks"
+
+[extend]
+useDefault = true
+
+# Luật mặc định bỏ sót mật khẩu viết thẳng trong file biến Terraform (entropy thấp).
+[[rules]]
+id = "tfvars-literal-secret"
+description = "Giá trị mật khẩu/token viết thẳng trong file .tfvars"
+regex = '''(?i)\b[a-z_]*(password|secret|token)\s*=\s*"[^"\s$<]{6,}"'''
+path = '''\.tfvars(\.json)?$'''
+tags = ["terraform"]
+
+# Khoá giả dùng cho test, không phải bí mật thật.
+[[allowlists]]
+description = "Khoá giả trong test backend"
+targetRules = ["generic-api-key"]
+paths = ['''backend/tests/.*\.py$''']
+
+# Mật khẩu RDS cũ đã từng bị commit. Đã ghi nhận, phải vô hiệu ở S8 (đổi mật khẩu RDS).
+# Chỉ liệt kê commit, không chép giá trị vào bất kỳ file nào.
+[[allowlists]]
+description = "Commit lịch sử chứa mật khẩu RDS cũ (đã ghi nhận)"
+targetRules = ["tfvars-literal-secret"]
+commits = [
+  "7f7a418d830ddcc0c8a93855ebd10ba70ccd93bb",
+]

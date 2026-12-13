@@ -1,0 +1,35 @@
+# CA riêng cho môi trường local (scripts/local-up.sh --tls). KHÔNG dùng cho production.
+# Chuỗi cấp: ClusterIssuer tự ký -> Certificate CA -> ClusterIssuer dùng CA đó -> chứng chỉ của Ingress.
+# Trình duyệt sẽ cảnh báo vì CA này không nằm trong kho tin cậy của máy: đó là hành vi đúng.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: devops-local-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: devops-local-ca
+  secretName: devops-local-ca
+  duration: 8760h # 1 năm
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: devops-local-ca
+spec:
+  ca:
+    secretName: devops-local-ca

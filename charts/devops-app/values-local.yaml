@@ -13,6 +13,12 @@ database:
 ingress:
   className: traefik
 
+# Giảm pod nhanh hơn (mặc định 300 giây) để kịp thấy trong lúc demo.
+hpa:
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60
+
 networkPolicy:
   ingressFrom:
     - namespaceSelector:

@@ -1,4 +1,29 @@
 {{- if .Values.ingress.enabled }}
+{{- $ing := .Values.ingress }}
+{{- $annotations := deepCopy ($ing.annotations | default dict) }}
+{{- if $ing.tls.enabled }}
+{{- if eq $ing.className "alb" }}
+{{- fail "ingress.tls dùng cho Traefik: ALB không đọc Secret TLS, hãy đặt ingress.alb.certificateArn" }}
+{{- end }}
+{{- if not $ing.host }}
+{{- fail "ingress.tls.enabled cần ingress.host (tên miền ghi trong chứng chỉ)" }}
+{{- end }}
+{{- with $ing.tls.clusterIssuer }}
+{{- $_ := set $annotations "cert-manager.io/cluster-issuer" . }}
+{{- end }}
+{{- end }}
+{{- if eq $ing.className "alb" }}
+{{- if $ing.alb.certificateArn }}
+{{- $_ := set $annotations "alb.ingress.kubernetes.io/listen-ports" "[{\"HTTP\": 80}, {\"HTTPS\": 443}]" }}
+{{- $_ := set $annotations "alb.ingress.kubernetes.io/ssl-redirect" "443" }}
+{{- $_ := set $annotations "alb.ingress.kubernetes.io/certificate-arn" $ing.alb.certificateArn }}
+{{- $_ := set $annotations "alb.ingress.kubernetes.io/ssl-policy" $ing.alb.sslPolicy }}
+{{- else }}
+{{- $_ := set $annotations "alb.ingress.kubernetes.io/listen-ports" "[{\"HTTP\": 80}]" }}
+{{- end }}
+{{- else if $ing.alb.certificateArn }}
+{{- fail "ingress.alb.certificateArn chỉ dùng khi ingress.className = alb" }}
+{{- end }}
 # Không tạo IngressClass ở đây: AWS Load Balancer Controller (Helm) tự tạo class `alb`,
 # Traefik tự tạo class `traefik`.
 apiVersion: networking.k8s.io/v1
@@ -8,13 +33,19 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "devops-app.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- with $annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
   {{- if .Values.ingress.className }}
   ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- if $ing.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ $ing.host | quote }}
+      secretName: {{ $ing.tls.secretName }}
   {{- end }}
   rules:
     - {{- if .Values.ingress.host }}

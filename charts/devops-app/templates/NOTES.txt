@@ -7,6 +7,9 @@ Kiểm tra:
 
 Địa chỉ ALB (mất 2-3 phút mới có):
   kubectl -n {{ .Release.Namespace }} get ingress devops-app-ingress -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+{{- else if .Values.ingress.tls.enabled }}
+
+Truy cập qua HTTPS:  https://{{ .Values.ingress.host }}  (kind: thêm cổng :8443)
 {{- else }}
 
 Truy cập (qua Traefik trên Docker Desktop):  http://localhost

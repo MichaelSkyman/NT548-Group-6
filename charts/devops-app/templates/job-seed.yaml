@@ -23,6 +23,7 @@ spec:
         app: db-seed
     spec:
       restartPolicy: Never
+      automountServiceAccountToken: false
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -52,6 +53,7 @@ spec:
             limits: { cpu: 500m, memory: 256Mi }
       volumes:
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 64Mi
         {{- include "devops-app.rdsCaVolume" . | nindent 8 }}
 {{- end }}

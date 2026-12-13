@@ -25,7 +25,7 @@
 
 | Tầng | Công nghệ | Ghi chú |
 |---|---|---|
-| Frontend | React, Vite, Tailwind, nginx | Image chạy user không phải root (nginx-unprivileged) |
+| Frontend | React, Vite, Tailwind, nginx | Image chạy user không phải root (uid 101) |
 | Backend | Flask, SQLAlchemy, Alembic, gunicorn | `/api/health` (readiness), `/api/live` (liveness) |
 | Database | PostgreSQL 15 | Local: container. AWS: RDS trong subnet riêng |
 | Hạ tầng | Terraform | VPC 2 AZ, EKS 1.35, RDS, ECR, IAM (IRSA, GitHub OIDC), state trên S3 |

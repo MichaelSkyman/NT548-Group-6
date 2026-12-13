@@ -1,0 +1,18 @@
+suite: Bảo mật của Job migrate và seed
+values:
+  - ../values-local.yaml
+templates:
+  - job-migrate.yaml
+  - job-seed.yaml
+tests:
+  - it: mọi container chạy không phải root, bỏ hết capability, không có token
+    asserts:
+      - equal: { path: spec.template.spec.securityContext.runAsNonRoot, value: true }
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true }
+      - equal: { path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: ["ALL"] }
+      - equal: { path: "spec.template.spec.initContainers[0].securityContext.capabilities.drop", value: ["ALL"] }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: Job không bật chế độ multiprocess của Prometheus
+    asserts:
+      - notExists: { path: "spec.template.spec.containers[0].env" }
