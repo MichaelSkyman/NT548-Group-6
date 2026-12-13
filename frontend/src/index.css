@@ -31,18 +31,27 @@
   }
 }
 
-/* Ẩn scrollbar cho đồng bộ với bản thiết kế Stitch — áp dụng mọi trình duyệt. */
-html {
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE / Edge cũ */
-}
+/* Hiển thị scrollbar — kiểu thanh mảnh, bo tròn cho gọn. */
 * {
-  scrollbar-width: none; /* Firefox: ẩn cả scrollbar của các panel con (vd cột quiz) */
+  scrollbar-width: thin; /* Firefox */
+  scrollbar-color: #c3cbda transparent; /* thumb / track (Firefox) */
 }
 ::-webkit-scrollbar {
-  display: none; /* Chrome / Safari / Edge Chromium */
-  width: 0;
-  height: 0;
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: #c3cbda;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #a4adc0;
+  background-clip: content-box;
 }
 
 /* Nội dung bài học render từ Markdown. */
