@@ -64,10 +64,21 @@ def test_admin_can_create_and_filter_questions(client, auth_headers):
             "question_text": "Which command starts a container?",
             "options": ["docker run", "docker ps", "docker build", "docker pull"],
             "correct_answer": 0,
+            "explanation": "  docker run starts a container.  ",
         },
     )
     assert created.status_code == 201
     assert created.get_json()["topic_slug"] == "docker"
+    assert created.get_json()["explanation"] == "docker run starts a container."
+
+    question_id = created.get_json()["id"]
+    updated = client.put(
+        f"/api/admin/questions/{question_id}",
+        headers=auth_headers,
+        json={"explanation": "docker run creates and starts a container."},
+    )
+    assert updated.status_code == 200
+    assert updated.get_json()["explanation"] == "docker run creates and starts a container."
 
     listed = client.get(
         "/api/admin/questions?topic_slug=docker", headers=auth_headers

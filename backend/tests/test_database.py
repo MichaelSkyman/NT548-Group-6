@@ -25,11 +25,15 @@ BACKEND = Path(__file__).resolve().parents[1]
 def test_seed_content_and_public_projection():
     data = json.loads((BACKEND / "database/seed_data.json").read_text(encoding="utf-8"))
     assert len({topic["slug"] for topic in data}) == 5
+    for topic in data:
+        assert topic["video_url"].startswith("https://www.youtube.com/watch?v=")
+        assert "## Ví dụ" in topic["content"]
+        assert len(topic["questions"]) == 8
     questions = [question for topic in data for question in topic["questions"]]
-    assert len(questions) == 10
     for values in questions:
         question = Question(id=1, **values)
         assert 0 <= question.correct_answer < len(question.options)
+        assert question.explanation.strip()
         public = question.to_quiz_dict()
         assert set(public) == {"id", "question_text", "options"}
         shuffled = list(reversed(public["options"]))
@@ -135,7 +139,10 @@ def test_migration_seed_and_downgrade(pg_engine):
     with engine.connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
     with Session(engine) as session, session.begin():
-        assert seed_database(session) == (5, 10)
+        assert seed_database(session) == (5, 40)
+        topics = session.scalars(select(Topic)).all()
+        assert all(topic.video_url and "## Ví dụ" in topic.content for topic in topics)
+        assert all(topic.questions.count() == 8 for topic in topics)
     with Session(engine) as session, session.begin():
         topic = session.scalar(select(Topic).where(Topic.slug == "docker"))
         topic.description = "Edited by admin"
@@ -145,11 +152,40 @@ def test_migration_seed_and_downgrade(pg_engine):
         assert topic.description == "Edited by admin"
         session.delete(topic)
     with Session(engine) as session:
-        assert session.scalar(select(func.count()).select_from(Question)) == 8
+        assert session.scalar(select(func.count()).select_from(Question)) == 32
     with engine.connect() as connection:
         config.attributes["connection"] = connection
         command.downgrade(config, "base")
         command.upgrade(config, "head")
+
+
+def test_seed_refreshes_original_lessons_and_preserves_admin_edits(pg_engine):
+    engine, _ = pg_engine
+    docker, kubernetes, jenkins, *_ = json.loads(
+        (BACKEND / "database/seed_data.json").read_text(encoding="utf-8")
+    )
+    custom_video = "https://youtu.be/Gjnup-PuquQ"
+    with Session(engine) as session, session.begin():
+        session.add_all([
+            Topic(name=docker["name"], slug=docker["slug"], content=docker["previous_content"]),
+            Topic(
+                name=kubernetes["name"], slug=kubernetes["slug"],
+                content=kubernetes["previous_content"], video_url=custom_video,
+            ),
+            Topic(name=jenkins["name"], slug=jenkins["slug"], content="Edited by admin"),
+        ])
+    with Session(engine) as session, session.begin():
+        assert seed_database(session) == (2, 40)
+        topics = {topic.slug: topic for topic in session.scalars(select(Topic))}
+        assert topics["docker"].content == docker["content"]
+        assert topics["docker"].video_url == docker["video_url"]
+        assert topics["kubernetes"].content == kubernetes["content"]
+        assert topics["kubernetes"].video_url == custom_video
+        assert topics["jenkins"].content == "Edited by admin"
+        topics["docker"].video_url = None
+    with Session(engine) as session, session.begin():
+        assert seed_database(session) == (0, 0)
+        assert session.scalar(select(Topic).where(Topic.slug == "docker")).video_url is None
 
 
 @pytest.mark.parametrize("options,answer", [

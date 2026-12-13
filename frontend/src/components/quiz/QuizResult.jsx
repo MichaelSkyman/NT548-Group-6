@@ -1,15 +1,20 @@
 import { Link } from 'react-router-dom'
 import Icon from '../Icon'
 
-// Màn KẾT QUẢ quiz.
-// Lưu ý: API /quiz/submit chỉ trả tổng hợp { score, correct, incorrect,
-// answered, total } — KHÔNG có đáp án đúng/giải thích từng câu. Nên phần
-// "ôn lại" chỉ liệt kê trung thực đáp án người dùng đã chọn, không chấm đúng/sai.
+const reviewStatuses = {
+  correct: { label: 'Đúng', className: 'bg-tertiary-fixed text-on-tertiary-fixed' },
+  incorrect: { label: 'Sai', className: 'bg-error-container text-on-error-container' },
+  unanswered: { label: 'Chưa trả lời', className: 'bg-surface-container-high text-on-surface-variant' },
+  unavailable: { label: 'Câu hỏi đã thay đổi hoặc bị xoá', className: 'bg-surface-container-high text-on-surface-variant' },
+}
+
 export default function QuizResult({ result, questions = [], answers = {}, slug, onRetry }) {
   const total = result.total ?? questions.length
   const correct = result.correct ?? 0
-  const incorrect = result.incorrect ?? Math.max((result.answered ?? 0) - correct, 0)
   const answered = result.answered ?? Object.keys(answers).length
+  const incorrect = Math.max(answered - correct, 0)
+  const unanswered = result.unanswered ?? Math.max(total - answered, 0)
+  const details = new Map(result.details?.map((item) => [item.id, item]))
   const score = Number.isFinite(result.score) ? Math.round(result.score) : total ? Math.round((correct / total) * 100) : 0
   const passed = score >= 70
 
@@ -96,26 +101,25 @@ export default function QuizResult({ result, questions = [], answers = {}, slug,
         </div>
       </div>
 
-      {/* 3 ô thống kê */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-md">
-        <StatTile label="Số câu đúng" value={correct} sub={`${score}% chính xác`} icon="check_circle" tone="tertiary" />
-        <StatTile label="Số câu sai" value={incorrect} sub={`${incorrect} câu cần ôn lại`} icon="cancel" tone="error" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
+        <StatTile label="Số câu đúng" value={correct} icon="check_circle" tone="tertiary" />
+        <StatTile label="Số câu sai" value={incorrect} icon="cancel" tone="error" />
+        <StatTile label="Chưa trả lời" value={unanswered} icon="radio_button_unchecked" tone="secondary" />
         <StatTile label="Tổng số câu" value={total} sub={`${answered} câu đã trả lời`} icon="format_list_numbered" tone="secondary" />
       </div>
 
-      {/* Ôn lại các câu đã trả lời */}
       <div className="bg-surface-container-lowest rounded-xl p-space-lg md:p-space-xl shadow-sm border border-outline-variant/30 space-y-space-md">
         <div className="pb-space-sm border-b border-surface-container">
-          <h2 className="font-headline-sm text-headline-sm text-primary">Các câu đã trả lời</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">
-            Bản ghi lựa chọn của bạn. (Hệ thống chỉ trả điểm tổng hợp nên không hiển thị đúng/sai từng câu.)
-          </p>
+          <h2 className="font-headline-sm text-headline-sm text-primary">Ôn lại từng câu</h2>
         </div>
         <div className="space-y-space-sm">
           {questions.map((q, i) => {
-            const picked = answers[q.id]
+            const review = details.get(q.id)
+            const picked = review ? review.selected_option : answers[q.id]
             const options = q.options || []
-            const pickedText = Number.isInteger(picked) ? options[picked] : null
+            const pickedText = options[picked]
+            const correctText = options[review?.correct_option]
+            const status = reviewStatuses[review?.status ?? (result.details ? 'unavailable' : undefined)]
             return (
               <div key={q.id ?? i} className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-space-md">
                 <div className="flex items-start gap-space-sm">
@@ -123,20 +127,29 @@ export default function QuizResult({ result, questions = [], answers = {}, slug,
                     Q{String(i + 1).padStart(2, '0')}
                   </span>
                   <div className="w-full">
-                    <p className="font-body-md text-body-md text-on-surface font-medium">{q.question_text || q.question}</p>
-                    <div className="p-2.5 rounded-lg bg-surface-container-low text-body-sm font-body-sm mt-1.5">
-                      <span className="text-on-surface-variant text-label-sm block font-medium">Câu trả lời của bạn:</span>
-                      {pickedText != null ? (
-                        <span className="text-on-surface font-medium flex items-center gap-1.5 mt-0.5">
-                          <Icon name="radio_button_checked" className="text-[16px] text-secondary" />
-                          {pickedText}
-                        </span>
-                      ) : (
-                        <span className="text-outline flex items-center gap-1.5 mt-0.5">
-                          <Icon name="radio_button_unchecked" className="text-[16px]" /> Chưa trả lời
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="font-body-md text-body-md text-on-surface font-medium">{q.question_text || q.question}</p>
+                      {status && (
+                        <span className={`rounded-full px-2.5 py-1 text-label-sm font-semibold ${status.className}`}>
+                          {status.label}
                         </span>
                       )}
                     </div>
+                    {(pickedText != null || !status) && (
+                      <div className="p-2.5 rounded-lg bg-surface-container-low text-body-sm font-body-sm mt-1.5">
+                        <span className="text-on-surface-variant text-label-sm block font-medium">Câu trả lời của bạn</span>
+                        <span className="text-on-surface">{pickedText ?? 'Chưa trả lời'}</span>
+                      </div>
+                    )}
+                    {correctText != null && (
+                      <div className="p-2.5 rounded-lg bg-tertiary-fixed/40 text-body-sm font-body-sm mt-1.5">
+                        <span className="text-on-tertiary-fixed text-label-sm block font-medium">Đáp án đúng</span>
+                        <span className="text-on-surface font-semibold">{correctText}</span>
+                        {review.explanation && (
+                          <p className="text-on-surface-variant mt-1 whitespace-pre-line">{review.explanation}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -190,7 +203,7 @@ function StatTile({ label, value, sub, icon, tone }) {
       <div className="space-y-0.5">
         <span className="font-label-md text-label-md text-on-surface-variant font-medium block">{label}</span>
         <span className={`font-headline-lg text-headline-lg font-bold ${t.value}`}>{value}</span>
-        <span className="font-label-sm text-label-sm text-on-surface-variant block">{sub}</span>
+        {sub && <span className="font-label-sm text-label-sm text-on-surface-variant block">{sub}</span>}
       </div>
       <div className={`w-12 h-12 rounded-full flex items-center justify-center ${t.ring}`}>
         <Icon name={icon} className="text-headline-md" fill />

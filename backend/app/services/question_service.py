@@ -92,6 +92,11 @@ class QuestionService:
         elif not partial:
             raise ApiError("question_text is required")
 
+        if "explanation" in data:
+            if not isinstance(data["explanation"], str):
+                raise ApiError("explanation must be a string")
+            values["explanation"] = data["explanation"].strip()
+
         options = data.get("options") if "options" in data else (current.options if current else None)
         if "options" in data:
             if not isinstance(options, list) or not 2 <= len(options) <= 8:

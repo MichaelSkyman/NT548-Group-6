@@ -32,12 +32,14 @@ def app():
                     question_text="What builds an image?",
                     options=["docker build", "docker run", "docker ps", "docker logs"],
                     correct_answer=0,
+                    explanation="docker build creates an image from the build context.",
                 ),
                 Question(
                     topic_id=topic.id,
                     question_text="What defines image instructions?",
                     options=["Dockerfile", "Podfile", "Makefile", "Procfile"],
                     correct_answer=0,
+                    explanation="A Dockerfile lists the instructions to build the image.",
                 ),
             ]
         )
