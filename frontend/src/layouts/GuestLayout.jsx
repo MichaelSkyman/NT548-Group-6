@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import Brand from '../components/Brand'
 import GuestFooter from '../components/guest/GuestFooter'
+import AdBanner from '../components/guest/AdBanner'
 
 // Khung cho khu Guest: navbar công khai + nội dung + footer tối.
 // Các trang con render vào <Outlet/>.
@@ -30,6 +31,9 @@ export default function GuestLayout() {
       </main>
 
       <GuestFooter />
+
+      {/* Banner quảng cáo (demo) dính đáy màn hình */}
+      <AdBanner />
     </div>
   )
 }

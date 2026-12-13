@@ -31,6 +31,7 @@ export default function TopicDetailPage() {
   const html = useMemo(() => renderMarkdown(topic?.content || ''), [topic])
   const contentRef = useRef(null)
   const [toc, setToc] = useState([])
+  const [tab, setTab] = useState('learn') // 'learn' | 'quiz'
 
   // Sau khi render markdown: gán id cho các heading và dựng mục lục.
   useEffect(() => {
@@ -94,8 +95,36 @@ export default function TopicDetailPage() {
         </div>
       </div>
 
-      {/* Workspace 2 cột */}
-      <div className="max-w-content mx-auto px-6 py-space-lg w-full">
+      {/* Thanh tab: Học tập / Quiz */}
+      <div className="w-full border-b border-slate-200 bg-white/70 backdrop-blur sticky top-16 z-30">
+        <div className="max-w-content mx-auto px-6 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setTab('learn')}
+            className={`relative h-12 px-5 text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+              tab === 'learn' ? 'text-primary' : 'text-slate-500 hover:text-primary'
+            }`}
+          >
+            <Icon name="play_lesson" className="text-lg" />
+            <span>Học tập</span>
+            {tab === 'learn' && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('quiz')}
+            className={`relative h-12 px-5 text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+              tab === 'quiz' ? 'text-primary' : 'text-slate-500 hover:text-primary'
+            }`}
+          >
+            <Icon name="quiz" className="text-lg" />
+            <span>Quiz</span>
+            {tab === 'quiz' && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Workspace 2 cột — luôn mount để giữ mục lục; ẩn/hiện theo tab */}
+      <div className={`max-w-content mx-auto px-6 py-space-lg w-full ${tab === 'learn' ? '' : 'hidden'}`}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
           {/* Cột trái */}
           <article className="lg:col-span-8 flex flex-col gap-space-lg">
@@ -135,20 +164,21 @@ export default function TopicDetailPage() {
               )}
             </section>
 
-            {/* CTA Quiz */}
-            <div className="bg-surface-container-low p-space-lg rounded-xl border border-outline-variant/40 flex flex-col sm:flex-row items-center justify-between gap-space-md">
+            {/* Gợi ý chuyển sang tab Quiz */}
+            <button
+              type="button"
+              onClick={() => setTab('quiz')}
+              className="bg-surface-container-low p-space-lg rounded-xl border border-outline-variant/40 flex flex-col sm:flex-row items-center justify-between gap-space-md text-left hover:border-secondary/50 hover:shadow-sm transition-all"
+            >
               <div>
                 <h3 className="font-headline-sm text-headline-sm text-primary">Kiểm tra kiến thức {topic.name || topic.title}</h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant">Hoàn thành bài quiz để củng cố nội dung vừa học.</p>
+                <p className="font-body-sm text-body-sm text-on-surface-variant">Học xong rồi? Mở tab Quiz để củng cố nội dung vừa học.</p>
               </div>
-              <Link
-                to={`/quiz/${topic.slug}`}
-                className="h-10 px-6 rounded-lg font-semibold text-sm text-on-secondary bg-secondary hover:bg-secondary-container hover:text-on-secondary-container transition-all shadow shrink-0 inline-flex items-center justify-center gap-2"
-              >
-                <span>Làm quiz</span>
+              <span className="h-10 px-6 rounded-lg font-semibold text-sm text-on-secondary bg-secondary shadow shrink-0 inline-flex items-center justify-center gap-2">
+                <span>Sang tab Quiz</span>
                 <Icon name="arrow_forward" className="text-base" />
-              </Link>
-            </div>
+              </span>
+            </button>
           </article>
 
           {/* Sidebar */}
@@ -175,27 +205,46 @@ export default function TopicDetailPage() {
               </div>
             )}
 
-            <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm border border-outline-variant/40 flex flex-col gap-space-md">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 bg-secondary-fixed text-on-secondary-fixed px-2.5 py-1 rounded-full font-label-sm text-label-sm font-semibold">
-                  <Icon name="quiz" className="text-sm" /> Quiz
-                </span>
+            <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-outline-variant/40 flex flex-col gap-space-sm">
+              <div className="flex items-center gap-2 text-primary font-semibold font-headline-sm text-base pb-space-xs border-b border-outline-variant/20">
+                <Icon name="quiz" className="text-secondary text-lg" />
+                <span>Sẵn sàng kiểm tra?</span>
               </div>
-              <div>
-                <h3 className="font-headline-sm text-headline-sm text-primary font-semibold">Bài kiểm tra {topic.name || topic.title}</h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-1.5 leading-relaxed">
-                  Trắc nghiệm nhiều lựa chọn để đánh giá mức độ nắm vững chủ đề.
-                </p>
-              </div>
-              <Link
-                to={`/quiz/${topic.slug}`}
+              <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+                Trắc nghiệm nhiều lựa chọn giúp đánh giá mức độ nắm vững chủ đề.
+              </p>
+              <button
+                type="button"
+                onClick={() => setTab('quiz')}
                 className="w-full h-10 px-5 rounded-lg font-semibold text-sm text-on-secondary bg-secondary hover:bg-secondary-container hover:text-on-secondary-container shadow transition-all flex items-center justify-center gap-2"
               >
-                <span>Bắt đầu quiz</span>
+                <span>Mở tab Quiz</span>
                 <Icon name="arrow_forward" className="text-base" />
-              </Link>
+              </button>
             </div>
           </aside>
+        </div>
+      </div>
+
+      {/* Tab Quiz — dẫn sang trang làm quiz riêng */}
+      <div className={`max-w-content mx-auto px-6 py-space-xl w-full ${tab === 'quiz' ? '' : 'hidden'}`}>
+        <div className="max-w-2xl mx-auto bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40 p-space-xl flex flex-col items-center text-center gap-space-md">
+          <span className="inline-flex items-center gap-1.5 bg-secondary-fixed text-on-secondary-fixed px-3 py-1 rounded-full font-label-sm text-label-sm font-semibold">
+            <Icon name="quiz" className="text-sm" /> Bài kiểm tra
+          </span>
+          <h2 className="font-headline-lg text-[28px] text-primary tracking-tight">
+            Kiểm tra kiến thức {topic.name || topic.title}
+          </h2>
+          <p className="font-body-lg text-body-lg text-on-surface-variant max-w-lg leading-relaxed">
+            Trắc nghiệm nhiều lựa chọn để đánh giá mức độ nắm vững chủ đề. Chọn đáp án, điều hướng giữa các câu và nộp bài để xem kết quả.
+          </p>
+          <Link
+            to={`/quiz/${topic.slug}`}
+            className="mt-2 h-12 px-8 rounded-lg font-semibold text-sm text-on-secondary bg-secondary hover:bg-secondary-container hover:text-on-secondary-container transition-all shadow-lg shadow-secondary/20 hover:-translate-y-0.5 inline-flex items-center justify-center gap-2"
+          >
+            <span>Bắt đầu quiz</span>
+            <Icon name="arrow_forward" className="text-lg" />
+          </Link>
         </div>
       </div>
     </>

@@ -22,6 +22,30 @@ const ACCENTS = {
   default: 'bg-surface-container text-secondary border-surface-container-high',
 }
 
+// Màu "dải nhấn" theo chủ đề: viền trên của thẻ + quầng sáng khi hover.
+// Tách riêng để thẻ chủ đề nổi bật từng cái một.
+const ACCENT_BARS = {
+  sky: 'from-sky-400 to-sky-600',
+  indigo: 'from-indigo-400 to-indigo-600',
+  amber: 'from-amber-400 to-amber-600',
+  purple: 'from-purple-400 to-purple-600',
+  slate: 'from-slate-400 to-slate-600',
+  emerald: 'from-emerald-400 to-emerald-600',
+  orange: 'from-orange-400 to-orange-600',
+  default: 'from-indigo-400 to-indigo-600',
+}
+
+const ACCENT_HOVER_BORDERS = {
+  sky: 'hover:border-sky-300',
+  indigo: 'hover:border-indigo-300',
+  amber: 'hover:border-amber-300',
+  purple: 'hover:border-purple-300',
+  slate: 'hover:border-slate-400',
+  emerald: 'hover:border-emerald-300',
+  orange: 'hover:border-orange-300',
+  default: 'hover:border-indigo-300',
+}
+
 export function topicMeta(topic = {}) {
   const key = `${topic.name || ''} ${topic.slug || ''} ${topic.title || ''}`
   const hit = TABLE.find((t) => t.re.test(key))
@@ -29,7 +53,10 @@ export function topicMeta(topic = {}) {
   return {
     icon: hit?.icon || 'menu_book',
     category: topic.category || hit?.category || 'DevOps',
+    accentKey,
     accentClass: ACCENTS[accentKey] || ACCENTS.default,
+    accentBar: ACCENT_BARS[accentKey] || ACCENT_BARS.default,
+    accentHoverBorder: ACCENT_HOVER_BORDERS[accentKey] || ACCENT_HOVER_BORDERS.default,
   }
 }
 

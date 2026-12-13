@@ -53,6 +53,15 @@ Dựng toàn bộ UI từ bản thiết kế, nối trực tiếp với các `ho
 - Component dùng chung: `Brand`, `Icon`, `StateBlock` (loading/error/empty), `guest/GuestFooter`, `quiz/QuizResult`.
 - `api/client.js` thêm `getHealth()`; `App.jsx` thêm route: `/architecture` (nằm trong `/admin/architecture`), `/admin/topics`, `/admin/questions`, `/admin/system-status`, và trang 404.
 
+## Nâng cấp giao diện mới nhất
+
+- **Trang chủ (`TopicsPage`)** — hero nhiều lớp (nền gradient đậm + lưới kỹ thuật mờ + quầng sáng) làm nổi tiêu đề; tiêu đề đổi sang màu đặc để đọc rõ cả khi trình duyệt bật chế độ tối. Thẻ chủ đề tách rõ từng cái: **dải màu nhấn theo chủ đề** ở mép trên, bo góc lớn, hover nhấc lên + đổ bóng + đổi màu viền.
+- **Chi tiết chủ đề (`TopicDetailPage`)** — tách thành **2 tab "Học tập" / "Quiz"**. Tab Học tập = video nhúng + nội dung Markdown + mục lục; tab Quiz = thẻ mô tả dẫn sang trang làm bài. Thanh tab dính ngay dưới navbar.
+- **Trang quiz (`QuizPage`)** — bố cục 2 cột: **cột trái sticky** gồm tiến độ, "Danh sách câu" (nhảy nhanh giữa các câu) và nút Nộp bài, tự dính theo màn hình khi cuộn; **cột phải** là câu hỏi + đáp án + điều hướng Trước/Tiếp theo. Trên mobile tự xếp dọc.
+- **Banner quảng cáo demo (`components/guest/AdBanner.jsx`)** — thanh ngang **dính đáy màn hình** trên mọi trang Guest, có nút đóng; nút "Tìm hiểu" dẫn về trang chủ (nếu đang ở trang đó thì reload + cuộn lên đầu). Chỉ là placeholder minh hoạ, **không** gắn mạng quảng cáo thật.
+- **Mô tả chủ đề** — viết lại rõ hơn cho cả 5 chủ đề (cập nhật `backend/database/seed_data.json` và dữ liệu trong DB).
+- **Màu nhấn theo chủ đề (`lib/topicMeta.js`)** — thêm `accentBar` / `accentHoverBorder` để mỗi thẻ chủ đề có màu riêng.
+
 ## Cấu trúc thư mục
 
 ```
@@ -91,6 +100,7 @@ frontend/
    │  ├─ Icon.jsx             # Bọc Material Symbols
    │  ├─ StateBlock.jsx       # Khối Loading / Error / Empty dùng chung
    │  ├─ guest/GuestFooter.jsx
+   │  ├─ guest/AdBanner.jsx   # Banner quảng cáo demo dính đáy màn hình
    │  └─ quiz/QuizResult.jsx  # Màn kết quả quiz
    ├─ pages/
    │  ├─ TopicsPage.jsx       # Danh sách chủ đề + tìm kiếm

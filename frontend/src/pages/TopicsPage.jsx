@@ -22,22 +22,38 @@ export default function TopicsPage() {
 
   return (
     <>
-      {/* Hero */}
-      <section className="w-full bg-gradient-to-b from-indigo-50/70 via-slate-50/50 to-background py-16 border-b border-slate-200/60">
-        <div className="max-w-content mx-auto px-6 text-center flex flex-col items-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100/70 border border-indigo-200 text-indigo-900 text-xs font-mono font-medium mb-5">
+      {/* Hero — nền nhiều lớp để đập chữ nổi lên */}
+      <section className="relative w-full overflow-hidden border-b border-slate-200/60 bg-gradient-to-b from-indigo-100 via-indigo-50/60 to-background py-20">
+        {/* Lớp lưới kỹ thuật mờ */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.18]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #6366f1 1px, transparent 1px), linear-gradient(to bottom, #6366f1 1px, transparent 1px)',
+            backgroundSize: '44px 44px',
+            maskImage: 'radial-gradient(ellipse 70% 60% at 50% 40%, #000 55%, transparent 100%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 70% 60% at 50% 40%, #000 55%, transparent 100%)',
+          }}
+        />
+        {/* Quầng sáng sau tiêu đề */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-72 w-[42rem] max-w-[90%] rounded-full bg-indigo-400/25 blur-3xl" />
+        <div className="pointer-events-none absolute left-[18%] top-10 h-40 w-40 rounded-full bg-sky-300/30 blur-3xl" />
+        <div className="pointer-events-none absolute right-[16%] bottom-6 h-44 w-44 rounded-full bg-purple-300/25 blur-3xl" />
+
+        <div className="relative max-w-content mx-auto px-6 text-center flex flex-col items-center">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 backdrop-blur border border-indigo-200 text-indigo-900 text-xs font-mono font-medium mb-5 shadow-sm">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             Interactive Cloud Engineering Curriculum
           </div>
-          <h1 className="text-4xl md:text-5xl font-extrabold text-slate-900 tracking-tight max-w-3xl">
-            DevOps Learning Platform
+          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight max-w-3xl text-slate-900">
+            DevOps <span className="text-indigo-700">Learning</span> Platform
           </h1>
-          <p className="mt-4 text-base md:text-lg text-slate-600 max-w-2xl leading-relaxed">
+          <p className="mt-5 text-base md:text-lg text-slate-600 max-w-2xl leading-relaxed">
             Làm chủ DevOps hiện đại qua chủ đề được tuyển chọn, bài giảng video và quiz tương tác.
           </p>
           <a
             href="#topics-catalog"
-            className="mt-8 h-10 px-5 rounded-lg font-semibold bg-indigo-900 text-white hover:bg-indigo-950 transition-all shadow-sm inline-flex items-center gap-2 text-sm"
+            className="mt-8 h-11 px-6 rounded-lg font-semibold bg-indigo-900 text-white hover:bg-indigo-950 transition-all shadow-lg shadow-indigo-900/20 hover:shadow-xl hover:-translate-y-0.5 inline-flex items-center gap-2 text-sm"
           >
             <span>Xem chủ đề</span>
             <Icon name="arrow_downward" className="text-lg" />
@@ -79,7 +95,7 @@ export default function TopicsPage() {
                 className="mt-8 bg-white rounded-xl border border-slate-200"
               />
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pt-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 pt-8">
                 {filtered.map((topic) => (
                   <TopicCard key={topic.slug || topic.id} topic={topic} />
                 ))}
@@ -99,7 +115,13 @@ function TopicCard({ topic }) {
   const to = `/topics/${topic.slug}`
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
+    <div
+      className={`group relative bg-white border border-slate-200 rounded-2xl p-6 pt-7 shadow-sm hover:shadow-xl hover:-translate-y-1 ${meta.accentHoverBorder} transition-all duration-200 flex flex-col justify-between overflow-hidden`}
+    >
+      {/* Dải màu nhấn theo chủ đề ở mép trên */}
+      <span
+        className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${meta.accentBar} opacity-80 group-hover:opacity-100 transition-opacity`}
+      />
       <div>
         <div className="flex items-start justify-between gap-3">
           <div className={`w-12 h-12 rounded-lg flex items-center justify-center border ${meta.accentClass}`}>

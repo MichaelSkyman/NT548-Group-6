@@ -1,7 +1,7 @@
 [
   {
     "name": "Docker", "slug": "docker",
-    "description": "Đóng gói và chạy ứng dụng bằng container.",
+    "description": "Đóng gói ứng dụng cùng toàn bộ phụ thuộc vào container để chạy giống nhau ở mọi môi trường. Học cách viết Dockerfile, build image và quản lý vòng đời container.",
     "previous_content": "# Docker\n\nImage là mẫu đóng gói ứng dụng và dependencies. Container là một instance đang chạy của image. Dockerfile mô tả các bước build image. Volume giúp lưu dữ liệu độc lập với vòng đời container.",
     "video_url": "https://www.youtube.com/watch?v=Gjnup-PuquQ",
     "content": "# Docker\n\n## Image, container và dữ liệu\n\nImage chứa mã ứng dụng cùng các thành phần cần để chạy. Từ cùng một image, bạn có thể tạo nhiều container với cấu hình và cổng khác nhau. Dockerfile ghi lại cách tạo image, còn tag như `web-demo:v1` giúp nhận biết phiên bản dùng để chạy.\n\nCác thay đổi ghi vào lớp ghi của container sẽ mất khi xóa container. Với dữ liệu cần giữ lại, chẳng hạn dữ liệu PostgreSQL, hãy gắn một volume có tên vào thư mục dữ liệu để container mới có thể dùng lại.\n\n## Ví dụ: chạy trang web tĩnh\n\nTạo `index.html` có nội dung `Xin chào Docker`. Tạo `Dockerfile` cùng thư mục để lấy image Nginx và chép trang web vào image:\n\n```dockerfile\nFROM nginx:alpine\nCOPY index.html /usr/share/nginx/html/index.html\n```\n\nBuild image và tạo container:\n\n```bash\ndocker build -t web-demo:v1 .\ndocker run -d --name web-demo -p 127.0.0.1:8080:80 web-demo:v1\ndocker logs web-demo\n```\n\nMở `http://localhost:8080` để xem trang. Docker chuyển lưu lượng từ cổng 8080 trên máy tới cổng 80 của container. Sau khi đổi `index.html`, hãy build image mới và tạo lại container từ image đó.",
@@ -18,7 +18,7 @@
   },
   {
     "name": "Kubernetes", "slug": "kubernetes",
-    "description": "Điều phối workload container và khám phá dịch vụ.",
+    "description": "Điều phối và tự mở rộng hàng loạt container trên nhiều máy chủ. Tìm hiểu Pod, Deployment, Service, cơ chế khám phá dịch vụ và tự phục hồi khi lỗi.",
     "previous_content": "# Kubernetes\n\nPod là đơn vị triển khai nhỏ nhất. Deployment quản lý các replica của Pod. Service cung cấp điểm truy cập ổn định. Job chạy công việc hữu hạn như database migration.",
     "video_url": "https://www.youtube.com/watch?v=PziYflu8cB8",
     "content": "# Kubernetes\n\n## Pod, Deployment và Service\n\nPod chứa một hoặc nhiều container dùng chung mạng. Pod có thể được thay thế và nhận địa chỉ IP mới, nên ứng dụng khác thường gọi qua một Service. Service dùng nhãn để tìm các Pod phục vụ cùng một ứng dụng.\n\nDeployment khai báo số bản sao mong muốn và quản lý việc cập nhật ứng dụng. Với công việc cần chạy đến khi hoàn tất, ví dụ áp dụng migration, hãy dùng Job. Readiness probe giúp báo khi Pod đã đủ sẵn sàng để nhận lưu lượng từ Service.\n\n## Ví dụ: chạy Nginx với ba bản sao\n\nChạy các lệnh sau trên một cụm thực hành đã kết nối qua `kubectl`:\n\n```bash\nkubectl create deployment web --image=nginx:alpine --replicas=3\nkubectl expose deployment web --port=80\nkubectl rollout status deployment/web\nkubectl get pods -l app=web\nkubectl port-forward service/web 8080:80\n```\n\nMở `http://localhost:8080` trong khi lệnh chuyển tiếp cổng đang chạy. Nếu một Pod bị xóa, Kubernetes tạo Pod mới để đưa số bản sao của Deployment trở lại ba. Service `web` cho các workload trong cụm một địa chỉ truy cập ổn định trong quá trình đó.",
@@ -35,7 +35,7 @@
   },
   {
     "name": "Jenkins", "slug": "jenkins",
-    "description": "Tự động hóa build, test và triển khai bằng pipeline.",
+    "description": "Tự động hóa quy trình build – test – triển khai bằng pipeline. Dựng CI/CD để mỗi lần đẩy code là tự chạy kiểm thử và phát hành an toàn.",
     "previous_content": "# Jenkins\n\nJenkins tự động hóa CI/CD. Jenkinsfile lưu định nghĩa pipeline trong source control. Stage chia pipeline thành các bước như build, test và deploy. Agent thực thi các tác vụ.",
     "video_url": "https://www.youtube.com/watch?v=7KCS70sCoK0",
     "content": "# Jenkins\n\n## Pipeline, stage và agent\n\nJenkins có thể chạy lại cùng một quy trình mỗi khi mã nguồn thay đổi. Lưu `Jenkinsfile` trong Git giúp nhóm xem lại các thay đổi pipeline như khi review mã ứng dụng. Trong Declarative Pipeline, `stages` gom các giai đoạn như cài dependencies, kiểm thử và đóng gói. Mỗi `stage` có các `steps` thực thi.\n\nAgent cung cấp máy và công cụ để chạy step. Có thể dùng nhãn để chọn agent có đúng runtime. Phần `post` xử lý công việc sau khi chạy, chẳng hạn ghi thông báo khi thất bại hoặc thu thập kết quả test.\n\n## Ví dụ: kiểm thử ứng dụng Node.js\n\nĐặt `Jenkinsfile` cạnh `package.json` và `package-lock.json`. Ví dụ giả định dự án đã khai báo lệnh `npm test` và Jenkins có agent Linux mang nhãn `nodejs` với Node.js, npm đã cài đặt.\n\n```groovy\npipeline {\n    agent { label 'nodejs' }\n    stages {\n        stage('Install') {\n            steps { sh 'npm ci' }\n        }\n        stage('Test') {\n            steps { sh 'npm test' }\n        }\n    }\n    post {\n        failure { echo 'Kiểm tra log để tìm bước thất bại.' }\n    }\n}\n```\n\nCấu hình Jenkins đọc pipeline từ repository. Khi `npm ci` thoát với mã lỗi, giai đoạn Test bị bỏ qua và phần `post { failure { ... } }` chạy để báo lỗi.",
@@ -52,7 +52,7 @@
   },
   {
     "name": "Terraform", "slug": "terraform",
-    "description": "Quản lý hạ tầng bằng mã nguồn.",
+    "description": "Quản lý hạ tầng bằng mã nguồn (IaC): khai báo tài nguyên cloud một lần rồi tạo lại nhất quán. Làm quen cú pháp HCL, state và luồng plan/apply.",
     "previous_content": "# Terraform\n\nTerraform mô tả hạ tầng bằng configuration. Lệnh plan cho xem trước thay đổi; apply thực thi thay đổi. State ghi lại liên kết giữa cấu hình và tài nguyên được quản lý.",
     "video_url": "https://www.youtube.com/watch?v=_45W3Z8XWL4",
     "content": "# Terraform\n\n## Cấu hình, kế hoạch và state\n\nTerraform đọc các tệp `.tf` để biết trạng thái mong muốn. Khi lập kế hoạch, Terraform đối chiếu cấu hình với state và trạng thái tài nguyên để đề xuất thay đổi. State giúp Terraform biết tài nguyên nào đã được quản lý. Với dự án nhóm, có thể dùng backend từ xa hỗ trợ khóa state để giảm nguy cơ hai lần cập nhật diễn ra đồng thời.\n\n## Ví dụ: làm quen với quy trình Terraform\n\nVới Terraform từ 1.4 trở lên, tạo tệp `main.tf` và dùng `terraform_data` để thực hành mà không cần tài khoản cloud:\n\n```hcl\nresource \"terraform_data\" \"app\" {\n  input = \"web-dev\"\n}\n\noutput \"app_name\" {\n  value = terraform_data.app.output\n}\n```\n\nChạy lần lượt:\n\n```bash\nterraform init\nterraform plan -out=tfplan\nterraform apply tfplan\nterraform output app_name\n```\n\n`init` chuẩn bị thư mục làm việc. `plan` ghi kế hoạch vào `tfplan` để bạn xem trước. `apply tfplan` áp dụng kế hoạch vừa lưu. Sau đó, `output` in giá trị `web-dev`. Thử đổi giá trị `input` và chạy `terraform plan` một lần nữa để quan sát thay đổi dự kiến trước khi áp dụng.",
@@ -69,7 +69,7 @@
   },
   {
     "name": "GitHub Actions", "slug": "github-actions",
-    "description": "Chạy workflow CI/CD theo sự kiện của repository.",
+    "description": "Chạy workflow CI/CD ngay trong repository theo sự kiện push hoặc pull request. Viết job, step và tự động hóa build, test, deploy mà không cần máy chủ riêng.",
     "previous_content": "# GitHub Actions\n\nWorkflow được mô tả bằng YAML trong .github/workflows. Event như push hoặc pull_request có thể kích hoạt workflow. Job chạy trên runner và gồm nhiều step.",
     "video_url": "https://www.youtube.com/watch?v=R8_veQiYBjI",
     "content": "# GitHub Actions\n\n## Event, job và step\n\nWorkflow mô tả công việc GitHub tự khởi chạy khi xảy ra một sự kiện như mở pull request hoặc push lên nhánh chính. Một workflow có thể chứa nhiều job. Mỗi job chạy trên một runner riêng và các step trong job chạy theo thứ tự khai báo. Dùng `uses` để gọi action có sẵn và `run` để chạy lệnh shell.\n\nCác job mặc định có thể chạy song song. Khi một job phụ thuộc vào kết quả của job khác, khai báo `needs` để GitHub biết thứ tự thực thi.\n\n## Ví dụ: chạy kiểm thử Node.js khi mở pull request\n\nTạo `.github/workflows/ci.yml` trong repository có `package.json`, `package-lock.json` và script `test`:\n\n```yaml\nname: CI\non: [pull_request]\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: '22'\n      - run: npm ci\n      - run: npm test\n```\n\nKhi có sự kiện pull request, job `test` lấy mã nguồn, thiết lập Node.js rồi cài dependencies và chạy test. Mở tab Actions của repository để xem step nào thất bại và đọc log tương ứng.",
