@@ -18,6 +18,8 @@ k8s/helm-chart/**/__snapshot__/
 .terraform/
 *.tfstate
 *.tfstate.*
+# File plan (terraform plan -out) chứa cả giá trị nhạy cảm như db_password
+tfplan
 
 # Terraform
 *.tfplan
