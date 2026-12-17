@@ -186,8 +186,8 @@ Tất cả đều là script bash trong `scripts/`, xem `--help` của từng sc
 
 ```bash
 kubectl create deployment ca-demo --image=registry.k8s.io/pause:3.10 --replicas=0
-kubectl set resources deployment ca-demo --requests=cpu=500m,memory=256Mi
-kubectl scale deployment ca-demo --replicas=4
+kubectl set resources deployment ca-demo --requests=cpu=600m,memory=256Mi
+kubectl scale deployment ca-demo --replicas=5
 kubectl get pods -l app=ca-demo -w                  # vài pod Pending
 kubectl get nodes -w                                # 2-4 phút sau có node thứ 3 Ready
 kubectl -n kube-system logs deploy/cluster-autoscaler | grep -i scale-up
