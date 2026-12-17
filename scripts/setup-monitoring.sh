@@ -17,7 +17,7 @@ KPS_CHART="oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack"
 KPS_CHART_VERSION="${KPS_CHART_VERSION:-94.4.2}"
 MON_NS="monitoring"
 MON_RELEASE="monitoring"
-APP_NS="devops-app" # trùng namespace trong deploy/monitoring/
+APP_NS="devops-app" # trùng namespace trong k8s/monitoring/
 APP_RELEASE="devops-app"
 GRAFANA_SECRET="grafana-admin"
 PROM_SERVICE="$MON_RELEASE-kube-prometheus-prometheus"
@@ -58,14 +58,14 @@ mkdir -p "$HELM_REPOSITORY_CACHE"
 
 # Chỉ đổi đúng một giá trị của release ứng dụng; mọi giá trị lần cài trước được giữ lại.
 set_app_scraping() { # true|false
-  h upgrade "$APP_RELEASE" charts/devops-app --namespace "$APP_NS" --reset-then-reuse-values \
+  h upgrade "$APP_RELEASE" k8s/helm-chart --namespace "$APP_NS" --reset-then-reuse-values \
     --set networkPolicy.monitoring.enabled="$1" --wait --timeout 8m > /dev/null
 }
 
 if [ "$UNINSTALL" -eq 1 ]; then
   log "Gỡ giám sát khỏi $CTX"
   if k get crd servicemonitors.monitoring.coreos.com > /dev/null 2>&1; then
-    k delete -k deploy/monitoring --ignore-not-found
+    k delete -k k8s/monitoring --ignore-not-found
   fi
   h uninstall "$MON_RELEASE" --namespace "$MON_NS" --ignore-not-found --wait
   # Service này do operator tạo lúc chạy, `helm uninstall` không biết tới
@@ -107,11 +107,11 @@ fi
 # ---------- 2. kube-prometheus-stack ----------
 log "Cài kube-prometheus-stack $KPS_CHART_VERSION (lần đầu mất vài phút để tải image)"
 h upgrade --install "$MON_RELEASE" "$KPS_CHART" --version "$KPS_CHART_VERSION" \
-  --namespace "$MON_NS" -f deploy/monitoring/values.yaml --wait --timeout 10m > /dev/null
+  --namespace "$MON_NS" -f k8s/monitoring/values.yaml --wait --timeout 10m > /dev/null
 
 # ---------- 3. ServiceMonitor, cảnh báo, dashboard ----------
-log "Áp dụng deploy/monitoring (ServiceMonitor, cảnh báo, dashboard)"
-k apply -k deploy/monitoring
+log "Áp dụng k8s/monitoring (ServiceMonitor, cảnh báo, dashboard)"
+k apply -k k8s/monitoring
 
 # ---------- 4. NetworkPolicy ----------
 log "Cho namespace $MON_NS đọc /metrics của backend"

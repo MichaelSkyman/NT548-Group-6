@@ -26,7 +26,7 @@ database:
   serviceName: postgres
   port: 5432
   # EKS: đặt địa chỉ RDS để chart tạo Service ExternalName `postgres` trỏ tới đó.
-  # Local: để trống, vì deploy/local/postgres.yaml đã tạo Service `postgres`.
+  # Local: để trống, vì k8s/local-cluster/postgres/postgres.yaml đã tạo Service `postgres`.
   externalName: ""
 
 # CA bundle của RDS (TLS verify-full). ConfigMap `rds-ca` KHÔNG do chart tạo;

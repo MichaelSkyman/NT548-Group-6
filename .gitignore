@@ -13,10 +13,8 @@ instance/
 node_modules/
 dist/
 *.pem
-k8s/database/secret.yaml
-k8s/secrets.local.yaml
 # helm-unittest tự tạo khi chạy test chart
-charts/**/__snapshot__/
+k8s/helm-chart/**/__snapshot__/
 .terraform/
 *.tfstate
 *.tfstate.*

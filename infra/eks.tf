@@ -1,7 +1,7 @@
 # Những IP được phép gọi API server của EKS (kubectl, helm, GitHub Actions).
 # Mặc định mở cho mọi IP để dễ làm bài; trước khi apply nên đặt IP máy Linux, ví dụ:
 #   cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"]
-# Lưu ý: GitHub Actions chạy từ dải IP thay đổi, nên nếu thu hẹp CIDR thì job CD (cd.yml)
+# Lưu ý: GitHub Actions chạy từ dải IP thay đổi, nên nếu thu hẹp CIDR thì job CD (cd-deploy-eks.yml)
 # sẽ không kết nối được tới cluster.
 variable "cluster_endpoint_public_access_cidrs" {
   description = "CIDR được phép truy cập API server của EKS qua Internet"

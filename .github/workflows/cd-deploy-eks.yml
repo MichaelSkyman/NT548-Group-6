@@ -91,7 +91,7 @@ jobs:
       # --atomic: nâng cấp lỗi (kể cả Job migrate lỗi) thì tự rollback về bản trước.
       - name: helm upgrade
         run: |
-          helm upgrade "$RELEASE" charts/devops-app \
+          helm upgrade "$RELEASE" k8s/helm-chart \
             --namespace "$NAMESPACE" \
             --reset-then-reuse-values \
             --set backend.image.tag="${{ github.sha }}" \

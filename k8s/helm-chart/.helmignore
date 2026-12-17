@@ -4,5 +4,5 @@
 *.bak
 *.tmp
 # Chỉ dùng khi phát triển/CI, không đóng gói vào chart
-ci/
+ci-test-values/
 tests/

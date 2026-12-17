@@ -1,6 +1,6 @@
 {{- if .Values.database.externalName }}
 # EKS: Service `postgres` là bí danh DNS trỏ tới RDS (ExternalName).
-# Local: không render, vì deploy/local/postgres.yaml đã tạo Service `postgres` thật.
+# Local: không render, vì k8s/local-cluster/postgres/postgres.yaml đã tạo Service `postgres` thật.
 apiVersion: v1
 kind: Service
 metadata:

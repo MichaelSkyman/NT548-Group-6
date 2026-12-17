@@ -2,7 +2,7 @@
 service:
   spec:
     type: NodePort
-# Trùng containerPort trong deploy/kind/cluster.yaml
+# Trùng containerPort trong k8s/local-cluster/kind/cluster.yaml
 ports:
   web:
     nodePort: 30080

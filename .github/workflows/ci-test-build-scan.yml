@@ -88,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      # Chỉ build để chắc Dockerfile không hỏng, KHÔNG push. Push ECR là việc của cd.yml.
+      # Chỉ build để chắc Dockerfile không hỏng, KHÔNG push. Push ECR là việc của cd-deploy-eks.yml.
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
@@ -127,19 +127,19 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v3.20.0
-      # values-eks.yaml còn placeholder (values.schema.json chặn) nên thêm giá trị giả ở ci/
+      # values-eks.yaml còn placeholder (values.schema.json chặn) nên thêm giá trị giả ở ci-test-values/
       - name: helm lint
         run: |
-          helm lint charts/devops-app -f charts/devops-app/values-local.yaml
-          helm lint charts/devops-app -f charts/devops-app/values-kind.yaml
-          helm lint charts/devops-app -f charts/devops-app/values-eks.yaml -f charts/devops-app/ci/eks-values.yaml
-      # Test các bất biến của chart (thứ tự hook, probe, bảo mật pod...), xem charts/devops-app/tests/
+          helm lint k8s/helm-chart -f k8s/helm-chart/values-local.yaml
+          helm lint k8s/helm-chart -f k8s/helm-chart/values-kind.yaml
+          helm lint k8s/helm-chart -f k8s/helm-chart/values-eks.yaml -f k8s/helm-chart/ci-test-values/eks-values.yaml
+      # Test các bất biến của chart (thứ tự hook, probe, bảo mật pod...), xem k8s/helm-chart/tests/
       - name: helm unittest
         run: |
           # Image chạy bằng uid 1000 và luôn tạo thư mục __snapshot__ cạnh file test
-          mkdir -p charts/devops-app/tests/__snapshot__
-          chmod 777 charts/devops-app/tests/__snapshot__
-          docker run --rm -v "$PWD/charts:/apps" helmunittest/helm-unittest:3.20.2-1.1.0 devops-app
+          mkdir -p k8s/helm-chart/tests/__snapshot__
+          chmod 777 k8s/helm-chart/tests/__snapshot__
+          docker run --rm -v "$PWD/k8s:/apps" helmunittest/helm-unittest:3.20.2-1.1.0 helm-chart
       # Render chart ra YAML rồi kiểm theo JSON schema của Kubernetes 1.35 (phiên bản EKS đang dùng).
       # -strict: báo lỗi cả khi có trường lạ (thường là gõ sai tên trường).
       - name: kubeconform
@@ -148,10 +148,10 @@ jobs:
           kubeconform() {
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -kubernetes-version 1.35.0 -
           }
-          chart=charts/devops-app
+          chart=k8s/helm-chart
           helm template ci "$chart" -n devops-app -f "$chart/values-local.yaml" | kubeconform
           helm template ci "$chart" -n devops-app -f "$chart/values-kind.yaml" | kubeconform
-          helm template ci "$chart" -n devops-app -f "$chart/values-eks.yaml" -f "$chart/ci/eks-values.yaml" | kubeconform
+          helm template ci "$chart" -n devops-app -f "$chart/values-eks.yaml" -f "$chart/ci-test-values/eks-values.yaml" | kubeconform
 
   shell:
     name: Shell scripts (shellcheck)

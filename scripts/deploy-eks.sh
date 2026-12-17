@@ -17,7 +17,7 @@
 #                              [--certificate-arn ARN] [--host TÊN_MIỀN]
 #   --certificate-arn  chứng chỉ ACM cùng region: ALB nghe HTTPS và chuyển HTTP sang HTTPS
 #   --host             tên miền ghi trong chứng chỉ; Ingress chỉ nhận đúng tên này
-#   Hai tham số này phải truyền lại ở mỗi lần chạy script, thiếu thì HTTPS bị tắt (cd.yml thì giữ nguyên).
+#   Hai tham số này phải truyền lại ở mỗi lần chạy script, thiếu thì HTTPS bị tắt (cd-deploy-eks.yml thì giữ nguyên).
 #   SMOKE_CACERT=FILE  CA để smoke test tin chứng chỉ tự ký đã import vào ACM
 # Chạy lại nhiều lần an toàn (idempotent). Muốn gỡ mọi thứ: scripts/teardown-eks.sh
 set -euo pipefail
@@ -82,7 +82,7 @@ for tool in aws terraform kubectl helm docker curl python3 git; do
   command -v "$tool" > /dev/null || die "Thiếu '$tool' trong PATH"
 done
 [ -d "$INFRA_DIR" ] || die "Không thấy thư mục $INFRA_DIR. Hãy chạy script từ thư mục gốc của repo."
-[ -f charts/devops-app/Chart.yaml ] || die "Không thấy charts/devops-app. Hãy chạy script từ thư mục gốc của repo."
+[ -f k8s/helm-chart/Chart.yaml ] || die "Không thấy k8s/helm-chart. Hãy chạy script từ thư mục gốc của repo."
 aws sts get-caller-identity > /dev/null || die "Chưa đăng nhập AWS (aws sts get-caller-identity lỗi)"
 
 [ -n "$IMAGE_TAG" ] || IMAGE_TAG="$(git rev-parse --short=12 HEAD)"
@@ -207,10 +207,10 @@ if helm status monitoring --namespace monitoring > /dev/null 2>&1; then
 fi
 
 log "Cài chart $RELEASE (Job migrate chạy trước, Job seed chạy sau)"
-# --atomic: lỗi thì tự gỡ/rollback. Các --set bên dưới được CD (cd.yml) giữ lại nhờ --reset-then-reuse-values.
-helm upgrade --install "$RELEASE" charts/devops-app \
+# --atomic: lỗi thì tự gỡ/rollback. Các --set bên dưới được CD (cd-deploy-eks.yml) giữ lại nhờ --reset-then-reuse-values.
+helm upgrade --install "$RELEASE" k8s/helm-chart \
   --namespace "$NAMESPACE" \
-  -f charts/devops-app/values-eks.yaml \
+  -f k8s/helm-chart/values-eks.yaml \
   --set config.DB_HOST="$RDS_ADDRESS" \
   --set database.externalName="$RDS_ADDRESS" \
   --set backend.image.repository="$BACKEND_REPO" \

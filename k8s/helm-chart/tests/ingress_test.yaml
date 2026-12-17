@@ -27,14 +27,14 @@ tests:
       - failedTemplate: { errorPattern: ingress.host }
 
   - it: EKS không có chứng chỉ thì ALB chỉ nghe HTTP
-    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    values: [../values-eks.yaml, ../ci-test-values/eks-values.yaml]
     asserts:
       - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/listen-ports"]', value: '[{"HTTP": 80}]' }
       - notExists: { path: 'metadata.annotations["alb.ingress.kubernetes.io/certificate-arn"]' }
       - notExists: { path: 'metadata.annotations["alb.ingress.kubernetes.io/ssl-redirect"]' }
 
   - it: EKS có chứng chỉ thì bật HTTPS và chuyển hướng
-    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    values: [../values-eks.yaml, ../ci-test-values/eks-values.yaml]
     set:
       ingress.alb.certificateArn: arn:aws:acm:us-east-1:000000000000:certificate/ci-fake
     asserts:
@@ -45,7 +45,7 @@ tests:
       - equal: { path: 'metadata.annotations["alb.ingress.kubernetes.io/target-type"]', value: ip }
 
   - it: ALB không dùng được ingress.tls
-    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    values: [../values-eks.yaml, ../ci-test-values/eks-values.yaml]
     set:
       ingress.host: app.example.invalid
       ingress.tls.enabled: true
@@ -53,7 +53,7 @@ tests:
       - failedTemplate: { errorPattern: certificateArn }
 
   - it: ARN sai định dạng bị schema từ chối
-    values: [../values-eks.yaml, ../ci/eks-values.yaml]
+    values: [../values-eks.yaml, ../ci-test-values/eks-values.yaml]
     set:
       ingress.alb.certificateArn: abc
     asserts:

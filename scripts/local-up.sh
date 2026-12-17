@@ -2,7 +2,7 @@
 # Dựng toàn bộ hệ thống ở local bằng một lệnh: cluster, Traefik, metrics-server, PostgreSQL, ứng dụng.
 #
 # Dùng:   bash scripts/local-up.sh [--target kind|docker-desktop] [--skip-build] [--tls]
-#   --target kind             (mặc định) cluster 3 node theo deploy/kind/cluster.yaml, http://localhost:8088
+#   --target kind             (mặc định) cluster 3 node theo k8s/local-cluster/kind/cluster.yaml, http://localhost:8088
 #   --target docker-desktop   Kubernetes có sẵn của Docker Desktop, http://localhost
 #   --skip-build              dùng image nt548-backend:dev và nt548-frontend:dev đã build sẵn
 #   --tls                     (chỉ kind) HTTPS ở https://devops.localhost:8443 bằng cert-manager và CA tự ký
@@ -19,8 +19,8 @@ CERT_MANAGER_CHART_VERSION="${CERT_MANAGER_CHART_VERSION:-v1.21.3}"
 TLS_HOST="devops.localhost"
 CA_FILE=".tmp/devops-local-ca.crt"             # chỉ chứa chứng chỉ CA (công khai), không có khoá riêng
 SECRETS_FILE="${SECRETS_FILE:-.env.k8s.local}" # bị .gitignore chặn (.env.*)
-CLUSTER="nt548"                                # trùng `name` trong deploy/kind/cluster.yaml
-NS="devops-app"                                # trùng namespace trong deploy/local/postgres.yaml
+CLUSTER="nt548"                                # trùng `name` trong k8s/local-cluster/kind/cluster.yaml
+NS="devops-app"                                # trùng namespace trong k8s/local-cluster/postgres/postgres.yaml
 RELEASE="devops-app"
 TARGET="kind"
 SKIP_BUILD=0
@@ -103,7 +103,7 @@ if [ "$TARGET" = kind ]; then
   else
     log "Tạo cluster kind '$CLUSTER' (1 control-plane, 2 worker)"
     PREVIOUS_CTX="$(kubectl config current-context 2> /dev/null || true)"
-    "$KIND" create cluster --config deploy/kind/cluster.yaml --wait 180s
+    "$KIND" create cluster --config k8s/local-cluster/kind/cluster.yaml --wait 180s
     # kind tự chuyển context hiện tại sang cluster mới; trả lại như cũ
     if [ -n "$PREVIOUS_CTX" ]; then kubectl config use-context "$PREVIOUS_CTX" > /dev/null; fi
   fi
@@ -156,9 +156,9 @@ install_addon() { # RELEASE NAMESPACE CHART REPO VERSION [tham số helm...]
 }
 log "Cài Traefik và metrics-server"
 if [ "$TARGET" = kind ]; then
-  TRAEFIK_ARGS=(-f deploy/kind/traefik-values.yaml)
-  if [ "$TLS" -eq 1 ]; then TRAEFIK_ARGS+=(-f deploy/kind/traefik-tls-values.yaml); fi
-  METRICS_ARGS=(-f deploy/kind/metrics-server-values.yaml)
+  TRAEFIK_ARGS=(-f k8s/local-cluster/kind/traefik-values.yaml)
+  if [ "$TLS" -eq 1 ]; then TRAEFIK_ARGS+=(-f k8s/local-cluster/kind/traefik-tls-values.yaml); fi
+  METRICS_ARGS=(-f k8s/local-cluster/kind/metrics-server-values.yaml)
 else
   TRAEFIK_ARGS=()
   METRICS_ARGS=(--set "args={--kubelet-insecure-tls}")
@@ -171,11 +171,11 @@ if [ "$TLS" -eq 1 ]; then
   log "Cài cert-manager $CERT_MANAGER_CHART_VERSION và CA local"
   h upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager \
     --version "$CERT_MANAGER_CHART_VERSION" --namespace cert-manager --create-namespace \
-    -f deploy/kind/cert-manager-values.yaml --wait --timeout 5m > /dev/null
+    -f k8s/local-cluster/kind/cert-manager-values.yaml --wait --timeout 5m > /dev/null
   # Webhook của cert-manager có thể cần thêm vài giây sau khi pod đã Ready
   for attempt in $(seq 1 30); do
-    k apply -f deploy/cert-manager/local-ca.yaml > /dev/null 2>&1 && break
-    [ "$attempt" -lt 30 ] || k apply -f deploy/cert-manager/local-ca.yaml
+    k apply -f k8s/local-cluster/https-local-ca/local-ca.yaml > /dev/null 2>&1 && break
+    [ "$attempt" -lt 30 ] || k apply -f k8s/local-cluster/https-local-ca/local-ca.yaml
     sleep 3
   done
   k wait --for=condition=Ready clusterissuer/devops-local-ca --timeout=120s
@@ -208,7 +208,7 @@ else
 fi
 
 log "PostgreSQL"
-k apply -f deploy/local/postgres.yaml
+k apply -f k8s/local-cluster/postgres/postgres.yaml
 k -n "$NS" rollout status deploy/postgres --timeout=240s
 
 # ---------- 6. Ứng dụng ----------
@@ -217,9 +217,9 @@ if h status monitoring --namespace monitoring > /dev/null 2>&1; then
   APP_ARGS+=(--set networkPolicy.monitoring.enabled=true)
 fi
 log "Cài chart $RELEASE ($VALUES, backend $BACKEND_TAG, frontend $FRONTEND_TAG)"
-h upgrade --install "$RELEASE" charts/devops-app \
+h upgrade --install "$RELEASE" k8s/helm-chart \
   --namespace "$NS" \
-  -f "charts/devops-app/$VALUES" \
+  -f "k8s/helm-chart/$VALUES" \
   --set-string backend.image.tag="$BACKEND_TAG" \
   --set-string frontend.image.tag="$FRONTEND_TAG" \
   "${APP_ARGS[@]}" \
