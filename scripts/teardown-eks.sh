@@ -5,6 +5,7 @@
 #   1. Xoá Ingress/app      -> controller xoá ALB và security group do nó tạo
 #   2. CHỜ ALB biến mất     -> ALB không nằm trong Terraform nên terraform destroy KHÔNG xoá nó
 #   3. Gỡ ALB Controller    -> gỡ trước bước 2 thì ALB thành "mồ côi", vẫn tính tiền và chặn xoá VPC
+#      (cùng lúc gỡ metrics-server, Cluster Autoscaler, External Secrets Operator)
 #   4. terraform destroy    -> xoá EKS, RDS, NAT, VPC, ECR...
 #   5. Kiểm tra còn sót gì  -> in cảnh báo nếu còn NAT/EIP/ALB/EKS/RDS
 #
@@ -94,9 +95,14 @@ if [ "$CLUSTER_UP" -eq 1 ]; then
   done
 
   # ---------- 3. Gỡ controller (SAU KHI ALB đã mất) ----------
-  log "Gỡ AWS Load Balancer Controller và metrics-server"
+  log "Gỡ AWS Load Balancer Controller, metrics-server, Cluster Autoscaler, External Secrets Operator"
   helm uninstall aws-load-balancer-controller --namespace kube-system --ignore-not-found || true
   helm uninstall metrics-server --namespace kube-system --ignore-not-found || true
+  # Gỡ autoscaler để nó không sửa ASG trong lúc terraform destroy xoá node group
+  helm uninstall cluster-autoscaler --namespace kube-system --ignore-not-found || true
+  # Secret trong Secrets Manager do Terraform quản lý, bước 4 sẽ xoá
+  helm uninstall external-secrets --namespace external-secrets --ignore-not-found || true
+  kubectl delete namespace external-secrets --ignore-not-found --timeout=120s || true
 else
   warn "Không kết nối được cluster (đã xoá hoặc chưa tạo). Bỏ qua bước xoá app, chỉ kiểm tra ALB còn sót."
   left_alb="$(alb_arns)"

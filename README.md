@@ -2,7 +2,7 @@
 
 Ứng dụng web 3 tầng (**React + Flask + PostgreSQL**) học DevOps theo mô hình *Guest học tự do / Admin quản trị nội dung*, được đóng gói bằng Docker, triển khai lên **AWS EKS** bằng **Terraform** (hạ tầng) và **Helm** (ứng dụng), có CI/CD bằng **GitHub Actions**.
 
-> **Trạng thái kiểm chứng (2026-12-17).** Ở máy: Docker Compose, cụm kind và Kubernetes của Docker Desktop (Helm chart, HPA, probe, hook migrate/seed, NetworkPolicy, HTTPS tự ký, Prometheus/Grafana), toàn bộ test. **Trên AWS: đã deploy thật lên EKS ngày 13/12/2026** bằng `deploy-eks.sh`: smoke test 19/19, NetworkPolicy 6/6, load test 28.327 request 0 lỗi (HPA backend tăng 2 lên 4 pod), image lỗi tự rollback; sau đó đã teardown. Chưa chạy thật: workflow CD trên GitHub (cần dựng lại hạ tầng và thêm secret `AWS_ROLE_ARN`). EKS chỉ chạy HTTP vì nhóm không có tên miền.
+> **Trạng thái kiểm chứng (2026-12-17).** Ở máy: Docker Compose, cụm kind và Kubernetes của Docker Desktop (Helm chart, HPA, probe, hook migrate/seed, NetworkPolicy, HTTPS tự ký, Prometheus/Grafana), toàn bộ test. **Trên AWS: đã deploy thật lên EKS ngày 13/12/2026** bằng `deploy-eks.sh`: smoke test 19/19, NetworkPolicy 6/6, load test 28.327 request 0 lỗi (HPA backend tăng 2 lên 4 pod), image lỗi tự rollback; sau đó đã teardown. Chưa chạy thật: workflow CD trên GitHub (cần dựng lại hạ tầng và thêm secret `AWS_ROLE_ARN`). EKS chỉ chạy HTTP vì nhóm không có tên miền. Cluster Autoscaler và AWS Secrets Manager (External Secrets Operator) được thêm ngày 17/12, **chưa chạy thật trên EKS** (mới kiểm `terraform validate`, render chart, shellcheck).
 
 ## Kiến trúc
 
@@ -15,8 +15,8 @@
             /api/*  │         │  /*
         ┌───────────▼──┐   ┌──▼───────────┐     Private-app subnet (2 AZ)
         │ backend (x2) │   │ frontend (x2)│     EKS managed node group
-        │ Flask :8000  │   │ nginx  :8080 │     (t3.small x2, HPA 2-4 pod)
-        └──────┬───────┘   └──────────────┘
+        │ Flask :8000  │   │ nginx  :8080 │     (t3.small 2-3 node theo Cluster Autoscaler,
+        └──────┬───────┘   └──────────────┘      HPA 2-4 pod; bí mật từ Secrets Manager)
                │ TLS (verify-full)
         ┌──────▼───────┐                        Private-db subnet (2 AZ)
         │ RDS Postgres │                        không ra Internet
@@ -28,7 +28,7 @@
 | Frontend | React, Vite, Tailwind, nginx | Image chạy user không phải root (uid 101) |
 | Backend | Flask, SQLAlchemy, Alembic, gunicorn | `/api/health` (readiness), `/api/live` (liveness) |
 | Database | PostgreSQL 15 | Local: container. AWS: RDS trong subnet riêng |
-| Hạ tầng | Terraform | VPC 2 AZ, EKS 1.35, RDS, ECR, IAM (IRSA, GitHub OIDC), state trên S3 |
+| Hạ tầng | Terraform | VPC 2 AZ, EKS 1.35, RDS, ECR, Secrets Manager, IAM (IRSA, GitHub OIDC), state trên S3 |
 | Triển khai | Helm chart `k8s/helm-chart` | Hook migrate (trước) và seed (sau), HPA, PDB, NetworkPolicy |
 | CI/CD | GitHub Actions | CI: test, lint, build, validate. CD: build, push ECR, `helm upgrade` |
 
@@ -150,14 +150,19 @@ terraform -chdir=infra/bootstrap output -raw state_bucket      # tên bucket
 cp infra/terraform.example.tfvars infra/terraform.tfvars        # điền db_password, alert_email
 cp infra/backend.hcl.example infra/backend.hcl                  # điền tên bucket ở bước 1
 
-# 3. Hạ tầng: VPC, EKS, RDS, ECR, IAM (mất 15-20 phút)
+# 3. Hạ tầng: VPC, EKS, RDS, ECR, Secrets Manager, IAM (mất 15-20 phút)
 terraform -chdir=infra init -backend-config=backend.hcl
 terraform -chdir=infra plan
 terraform -chdir=infra apply
 
-# 4. Ứng dụng: build + push image, cài ALB Controller, tạo Secret, cài chart, in địa chỉ ALB
+# 4. Ứng dụng: build + push image, cài ALB Controller, metrics-server, Cluster Autoscaler,
+#    External Secrets Operator; đồng bộ Secret từ Secrets Manager; cài chart; in địa chỉ ALB
 bash scripts/deploy-eks.sh
 ```
+
+**Bí mật** (mật khẩu DB, `SECRET_KEY`, `JWT_SECRET_KEY`, tài khoản admin) nằm trong AWS Secrets Manager, secret `nt548-group6/app` do Terraform tạo (khoá sinh ngẫu nhiên, mật khẩu DB lấy từ `terraform.tfvars`). External Secrets Operator trong cụm đọc secret này bằng IRSA (chỉ được đọc đúng secret đó) rồi tạo Secret Kubernetes `app-secrets` cho chart, đồng bộ lại mỗi giờ. Không còn file bí mật trên máy người deploy. Lấy mật khẩu admin khi cần: `aws secretsmanager get-secret-value --secret-id nt548-group6/app --query SecretString --output text`. Đổi giá trị trong Secrets Manager xong thì `kubectl -n devops-app rollout restart deploy/backend` để pod nạp lại.
+
+**Cluster Autoscaler** chạy trong `kube-system`, dùng IRSA để sửa Auto Scaling Group của node group: có pod `Pending` vì hết chỗ thì thêm node (tối đa 3), node vắng việc khoảng 10 phút thì rút (tối thiểu 2).
 
 `deploy-eks.sh` chạy lại an toàn. Chỉ cập nhật image mà không cài lại add-on: `bash scripts/deploy-eks.sh --tag <tag>`; hoặc dùng workflow **CD** trên GitHub (xem mục CI/CD).
 
@@ -173,9 +178,21 @@ Tất cả đều là script bash trong `scripts/`, xem `--help` của từng sc
 | `bash scripts/aws-audit.sh` | Trước khi bắt đầu và sau mỗi buổi: quét tài nguyên còn tính tiền (mặc định `us-east-1` và `ap-southeast-1`, đổi bằng biến `AUDIT_REGIONS`), ước lượng USD/giờ. Chỉ đọc, không xoá gì |
 | `bash scripts/smoke-test.sh <url>` | Sau khi deploy: kiểm trang chủ, health, topic, quiz không lộ đáp án, phân quyền, đăng nhập admin (đặt `ADMIN_USERNAME` và `ADMIN_PASSWORD` nếu muốn). Dùng được với Compose (`http://localhost:8080`), cluster local (`http://localhost`) và ALB |
 | `bash scripts/netpol-test.sh --context <ctx> --base-url <url>` | Kiểm NetworkPolicy bằng pod tạm: nguồn lạ bị chặn, đường đi hợp lệ vẫn thông |
-| `bash scripts/loadtest.sh <url>` | Minh chứng HPA: sinh tải bằng k6 và lưu dòng thời gian HPA vào `.tmp/loadtest/` (không commit). Cụm EKS cố định 2 node, **không tự thêm node**: pod vượt sức chứa sẽ ở trạng thái Pending, nên chạy ngắn |
+| `bash scripts/loadtest.sh <url>` | Minh chứng HPA và Cluster Autoscaler: sinh tải bằng k6, lưu dòng thời gian HPA, số node Ready và số pod Pending vào `.tmp/loadtest/` (không commit). Node thêm ra tốn tiền, nên chạy ngắn |
 
 `deploy-eks.sh` tự gọi `preflight.sh` ở đầu và `smoke-test.sh` ở cuối.
+
+**Minh chứng Cluster Autoscaler chắc chắn hơn load test** (HPA tối đa 4 pod mỗi loại có thể vẫn vừa 2 node): tạo pod giữ chỗ xin nhiều CPU để cụm hết chỗ, xem node thứ 3 xuất hiện, rồi xoá.
+
+```bash
+kubectl create deployment ca-demo --image=registry.k8s.io/pause:3.10 --replicas=0
+kubectl set resources deployment ca-demo --requests=cpu=500m,memory=256Mi
+kubectl scale deployment ca-demo --replicas=4
+kubectl get pods -l app=ca-demo -w                  # vài pod Pending
+kubectl get nodes -w                                # 2-4 phút sau có node thứ 3 Ready
+kubectl -n kube-system logs deploy/cluster-autoscaler | grep -i scale-up
+kubectl delete deployment ca-demo                   # khoảng 10 phút sau node thừa bị rút
+```
 
 ### Gỡ toàn bộ (bắt buộc sau mỗi buổi)
 
@@ -183,7 +200,7 @@ Tất cả đều là script bash trong `scripts/`, xem `--help` của từng sc
 bash scripts/teardown-eks.sh
 ```
 
-Script xoá Ingress, **chờ ALB biến mất**, gỡ ALB Controller rồi mới `terraform destroy`. Thứ tự này quan trọng: ALB do controller tạo, không nằm trong state Terraform, nếu `destroy` trước thì ALB thành mồ côi, vẫn tính tiền và chặn việc xoá VPC. Cuối cùng script kiểm tra không còn NAT Gateway, Elastic IP, Load Balancer, EKS, RDS. Bucket state ở `infra/bootstrap` được giữ lại (chi phí gần như bằng 0).
+Script xoá Ingress, **chờ ALB biến mất**, gỡ ALB Controller (cùng metrics-server, Cluster Autoscaler, External Secrets Operator) rồi mới `terraform destroy`; secret trong Secrets Manager bị xoá ngay, không chờ 7-30 ngày. Thứ tự này quan trọng: ALB do controller tạo, không nằm trong state Terraform, nếu `destroy` trước thì ALB thành mồ côi, vẫn tính tiền và chặn việc xoá VPC. Cuối cùng script kiểm tra không còn NAT Gateway, Elastic IP, Load Balancer, EKS, RDS. Bucket state ở `infra/bootstrap` được giữ lại (chi phí gần như bằng 0).
 
 ## 4. CI/CD (GitHub Actions)
 
@@ -202,6 +219,8 @@ Script xoá Ingress, **chờ ALB biến mất**, gỡ ALB Controller rồi mới
 | RDS db.t3.micro | ~0,018 |
 | Public IPv4, EBS | ~0,015 |
 | **Tổng** | **~0,24** |
+| Node thứ 3 khi Cluster Autoscaler thêm | +0,021 |
+| Secrets Manager (1 secret) | 0,40 USD/tháng, tính theo giờ tồn tại |
 
 Một buổi 4 giờ khoảng 1 USD; **bỏ quên cả tháng khoảng 175 USD**. Đơn giá là ước lượng, kiểm lại bằng AWS Pricing Calculator. Terraform tạo sẵn cảnh báo AWS Budgets qua email.
 
@@ -210,7 +229,8 @@ Một buổi 4 giờ khoảng 1 USD; **bỏ quên cả tháng khoảng 175 USD**
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
 | Pod `ImagePullBackOff` | Sai tên/tag image, hoặc image chưa push lên ECR | `kubectl -n devops-app describe pod <tên>`, xem mục Events |
-| Pod kẹt `ContainerCreating` | Thiếu ConfigMap `rds-ca` hoặc Secret `app-secrets` | Chạy `deploy-eks.sh` (script tạo cả hai) |
+| Pod kẹt `ContainerCreating` / `CreateContainerConfigError` | Thiếu ConfigMap `rds-ca`, hoặc Secret `app-secrets` chưa được đồng bộ từ Secrets Manager | `kubectl -n devops-app describe externalsecret app-secrets`; `kubectl -n external-secrets logs deploy/external-secrets`; chạy lại `deploy-eks.sh` |
+| Pod `Pending` lâu, không thêm node | Cluster Autoscaler chưa chạy, thiếu quyền IAM, hoặc đã tới `max_size = 3` | `kubectl -n kube-system logs deploy/cluster-autoscaler` |
 | `/api/*` trả 503, trang chủ vẫn lên | Backend mất kết nối DB (readiness rớt, pod không bị restart) | Kiểm tra RDS và security group; xem `kubectl -n devops-app logs deploy/backend` |
 | Ingress không có địa chỉ | ALB Controller chưa chạy hoặc thiếu quyền IAM | `kubectl -n kube-system logs deploy/aws-load-balancer-controller` |
 | `helm upgrade` treo lâu | Job migrate lỗi (image sai, DB chưa lên) | `kubectl -n devops-app logs job/db-migrate`; `--atomic` sẽ rollback sau timeout |

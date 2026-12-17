@@ -11,8 +11,10 @@
 #   --no-hpa        không theo dõi HPA (khi không có kubectl hoặc không có quyền)
 # Cần: docker (chạy image k6), và kubectl nếu muốn theo dõi HPA.
 #
+# Cùng lúc ghi số node Ready và số pod Pending: trên EKS, pod hết chỗ thì Cluster Autoscaler thêm node.
+#
 # CẢNH BÁO: tạo tải thật. Chỉ chạy vào hệ thống của chính mình. Trên EKS, tải kéo HPA tăng pod,
-# có thể làm cụm cần thêm node (tốn tiền); chạy ngắn và teardown ngay sau khi xong.
+# có thể làm Cluster Autoscaler thêm node (tốn tiền); chạy ngắn và teardown ngay sau khi xong.
 set -uo pipefail
 
 K6_IMAGE="${K6_IMAGE:-grafana/k6:2.4.0}"
@@ -64,7 +66,9 @@ esac
 
 TMP="$(mktemp -d)"
 HPA_LOG="$TMP/hpa.log"
+NODE_LOG="$TMP/nodes.log"
 : > "$HPA_LOG"
+: > "$NODE_LOG"
 MON_PID=""
 cleanup() {
   [ -n "$MON_PID" ] && kill "$MON_PID" > /dev/null 2>&1
@@ -81,6 +85,10 @@ monitor() {
     k -n "$NAMESPACE" get hpa --no-headers \
       -o 'custom-columns=NAME:.metadata.name,CPU:.status.currentMetrics[0].resource.current.averageUtilization,CUR:.status.currentReplicas,DES:.status.desiredReplicas' 2> /dev/null \
       | awk -v t="$ts" '{print t, $1, $2, $3, $4}' >> "$HPA_LOG"
+    # "giờ số-node-Ready số-pod-Pending" (file riêng để phần tóm tắt HPA không bị lẫn)
+    nodes="$(k get nodes --no-headers 2> /dev/null | awk '$2 ~ /^Ready/' | wc -l | tr -d ' ')"
+    pending="$(k -n "$NAMESPACE" get pods --field-selector=status.phase=Pending --no-headers 2> /dev/null | wc -l | tr -d ' ')"
+    echo "$ts $nodes $pending" >> "$NODE_LOG"
     sleep 10
   done
 }
@@ -161,6 +169,11 @@ if [ "$WATCH_HPA" -eq 1 ]; then
     echo "=== Tóm tắt HPA (pod hiện tại) ==="
     awk '{ if (!($2 in first)) first[$2] = $4; last[$2] = $4; if ($4 + 0 > max[$2] + 0) max[$2] = $4; if ($3 + 0 > cpu[$2] + 0) cpu[$2] = $3 }
          END { for (n in first) printf "%-10s ban đầu %s pod -> đỉnh %s pod -> cuối %s pod | CPU đỉnh %s%%\n", n, first[n], max[n], last[n], cpu[n] }' "$HPA_LOG"
+    echo
+    echo "=== Node (Cluster Autoscaler) và pod Pending ==="
+    awk 'NR == 1 { first = $2 } { if ($2 + 0 > max + 0) max = $2; if ($3 + 0 > pend + 0) pend = $3; last = $2 }
+         END { if (NR) printf "node Ready: ban đầu %s -> đỉnh %s -> cuối %s | pod Pending nhiều nhất: %s\n", first, max, last, pend + 0 }' "$NODE_LOG"
+    echo "(Node mới cần khoảng 2-4 phút để Ready; node thừa bị rút sau khoảng 10 phút hết tải.)"
   } | tee -a "$REPORT"
 fi
 

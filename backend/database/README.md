@@ -122,7 +122,7 @@ Migration có transaction và advisory lock. Backup và thử trên bản sao tr
 
 ## RDS / EKS
 
-Triển khai ứng dụng bằng [Helm chart](../../k8s/helm-chart/README.md) và `scripts/deploy-eks.sh` theo [README gốc](../../README.md#3-triển-khai-lên-aws-eks). Script lấy endpoint RDS và image ECR từ Terraform, tạo Secret `app-secrets` và ConfigMap CA, rồi cài chart. Backend và migration Job dùng `DB_SSLMODE=verify-full` với hostname RDS và CA.
+Triển khai ứng dụng bằng [Helm chart](../../k8s/helm-chart/README.md) và `scripts/deploy-eks.sh` theo [README gốc](../../README.md#3-triển-khai-lên-aws-eks). Script lấy endpoint RDS và image ECR từ Terraform, đồng bộ Secret `app-secrets` từ AWS Secrets Manager (qua External Secrets Operator), tạo ConfigMap CA, rồi cài chart. Backend và migration Job dùng `DB_SSLMODE=verify-full` với hostname RDS và CA.
 
 Tham khảo: [Flask-SQLAlchemy Base](https://flask-sqlalchemy.palletsprojects.com/en/stable/models/), [SQLAlchemy URL](https://docs.sqlalchemy.org/en/20/core/engines.html), [Alembic](https://alembic.sqlalchemy.org/en/latest/tutorial.html), [RDS TLS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html), [PostgreSQL verify-full](https://www.postgresql.org/docs/15/libpq-ssl.html).
 

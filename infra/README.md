@@ -12,9 +12,10 @@ VPC trải 2 AZ. Để tiết kiệm chi phí: RDS mặc định Single-AZ (bậ
 * **Public Subnets**: Đặt Internet Gateway, Application Load Balancer (ALB) và NAT Gateway.
 * **Private App Subnets**: Dành riêng cho EKS Worker Nodes (chạy Frontend/Backend Pods), kết nối Internet qua NAT Gateway.
 * **Private Database Subnets**: Dành riêng cho RDS PostgreSQL, cách ly hoàn toàn khỏi Internet.
-* **EKS**: Cluster `nt548-group6` (Kubernetes 1.35) với Managed Node Group `standard-workers` (t3.small, 2–3 node) đặt trong Private App Subnets, bật IRSA cho AWS Load Balancer Controller.
+* **EKS**: Cluster `nt548-group6` (Kubernetes 1.35) với Managed Node Group `standard-workers` (t3.small, 2–3 node, Cluster Autoscaler tự thêm/bớt node trong khoảng này) đặt trong Private App Subnets, bật IRSA cho AWS Load Balancer Controller, Cluster Autoscaler và External Secrets Operator.
 * **RDS PostgreSQL**: mã hoá ổ đĩa, backup tự động 1 ngày; DB Subnet Group phủ qua 2 Availability Zones (`us-east-1a`, `us-east-1b`), Security Group giới hạn kết nối qua port 5432 nội bộ từ App Subnets.
-* **ECR**: 2 kho image (backend, frontend). **IAM**: role IRSA cho ALB Controller và role cho GitHub Actions (OIDC, không lưu access key).
+* **ECR**: 2 kho image (backend, frontend). **IAM**: role IRSA cho ALB Controller, Cluster Autoscaler, External Secrets Operator và role cho GitHub Actions (OIDC, không lưu access key).
+* **Secrets Manager**: secret `nt548-group6/app` chứa bí mật của ứng dụng (mật khẩu DB, khoá JWT, tài khoản admin; khoá sinh ngẫu nhiên). External Secrets Operator đồng bộ nó vào Secret `app-secrets` trong cụm.
 * **State**: lưu trên S3 (bucket do `bootstrap/` tạo), khoá bằng file `.tflock` trong S3.
 
 ---
@@ -36,6 +37,8 @@ infra/
 ├── eks.tf                   # EKS Cluster + Managed Node Group (module terraform-aws-modules/eks/aws)
 ├── iam_alb_controller.tf    # Role IRSA cho AWS Load Balancer Controller (tạo ALB từ Ingress)
 ├── iam_github_oidc.tf       # OIDC provider và role cho workflow CD trên GitHub Actions
+├── iam_cluster_autoscaler.tf # Role IRSA cho Cluster Autoscaler (thêm/bớt node của node group)
+├── secrets_manager.tf       # Secret của ứng dụng trong Secrets Manager + role IRSA cho External Secrets Operator
 ├── database.tf              # Cấu hình RDS Subnet Group, Security Group & PostgreSQL Instance
 ├── outputs.tf               # VPC ID, RDS endpoint, EKS endpoint/OIDC, URL ECR và lệnh cập nhật kubeconfig
 └── bootstrap/               # Stack riêng tạo S3 bucket chứa state (chạy một lần, state local)

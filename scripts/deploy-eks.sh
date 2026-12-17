@@ -2,11 +2,11 @@
 # Triển khai ứng dụng lên EKS (chạy trên máy Linux có quyền AWS), sau khi `terraform apply` xong.
 #
 # Làm gì:
-#   1. Lấy thông tin từ output của Terraform (RDS, ECR, VPC, role IRSA)
+#   1. Lấy thông tin từ output của Terraform (RDS, ECR, VPC, role IRSA, tên secret)
 #   2. Kết nối kubectl tới cluster
 #   3. Build và đẩy image backend/frontend lên ECR (tag = commit SHA)
-#   4. Cài AWS Load Balancer Controller và metrics-server bằng Helm
-#   5. Tạo namespace, Secret app-secrets, ConfigMap rds-ca
+#   4. Cài bằng Helm: AWS Load Balancer Controller, metrics-server, Cluster Autoscaler, External Secrets Operator
+#   5. Tạo namespace, đồng bộ Secret app-secrets từ AWS Secrets Manager, ConfigMap rds-ca
 #   6. Cài chart devops-app, rồi in địa chỉ ALB
 #
 #   0. (đầu) preflight.sh kiểm công cụ, đăng nhập AWS, hạ tầng đã apply
@@ -27,9 +27,11 @@ AWS_REGION="${AWS_REGION:-us-east-1}"
 NAMESPACE="${NAMESPACE:-devops-app}"
 RELEASE="${RELEASE:-devops-app}"
 INFRA_DIR="${INFRA_DIR:-infra}"
-SECRETS_FILE="${SECRETS_FILE:-.env.k8s.eks}"            # bị .gitignore chặn (.env.*)
 ALB_CHART_VERSION="${ALB_CHART_VERSION:-3.6.3}"         # aws-load-balancer-controller
 METRICS_SERVER_CHART_VERSION="${METRICS_SERVER_CHART_VERSION:-3.14.0}"
+# Chart 9.59.0 chạy Cluster Autoscaler 1.35: phải cùng bản minor với Kubernetes của cluster (infra/eks.tf)
+CLUSTER_AUTOSCALER_CHART_VERSION="${CLUSTER_AUTOSCALER_CHART_VERSION:-9.59.0}"
+EXTERNAL_SECRETS_CHART_VERSION="${EXTERNAL_SECRETS_CHART_VERSION:-2.15.0}"
 RDS_CA_URL="https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem"
 export AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION"
 
@@ -100,6 +102,9 @@ CLUSTER_NAME="$(tf_out cluster_name)"
 RDS_ADDRESS="$(tf_out rds_address)"
 VPC_ID="$(tf_out vpc_id)"
 ALB_ROLE_ARN="$(tf_out alb_controller_role_arn)"
+CA_ROLE_ARN="$(tf_out cluster_autoscaler_role_arn)"
+ESO_ROLE_ARN="$(tf_out external_secrets_role_arn)"
+APP_SECRET_NAME="$(tf_out app_secret_name)"
 
 ECR_JSON="$(terraform -chdir="$INFRA_DIR" output -json ecr_repository_urls 2> /dev/null)" \
   || die "Thiếu output 'ecr_repository_urls' (file infra/ecr.tf và outputs.tf của JR-2/JR-5 đã được merge chưa?)"
@@ -141,6 +146,8 @@ fi
 log "Cài AWS Load Balancer Controller $ALB_CHART_VERSION (tạo ALB từ Ingress)"
 helm repo add eks https://aws.github.io/eks-charts > /dev/null 2>&1 || true
 helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/ > /dev/null 2>&1 || true
+helm repo add autoscaler https://kubernetes.github.io/autoscaler > /dev/null 2>&1 || true
+helm repo add external-secrets https://charts.external-secrets.io > /dev/null 2>&1 || true
 helm repo update > /dev/null
 # serviceAccount.name phải khớp với "kube-system:aws-load-balancer-controller" trong infra/iam_alb_controller.tf.
 # Truyền region và vpcId để controller khỏi phải đọc IMDS (pod bị giới hạn truy cập metadata).
@@ -158,35 +165,91 @@ log "Cài metrics-server $METRICS_SERVER_CHART_VERSION (cho HPA)"
 helm upgrade --install metrics-server metrics-server/metrics-server \
   --version "$METRICS_SERVER_CHART_VERSION" --namespace kube-system --wait --timeout 5m
 
-# ---------- 5. Namespace, Secret, ConfigMap rds-ca ----------
+log "Cài Cluster Autoscaler $CLUSTER_AUTOSCALER_CHART_VERSION (thêm/bớt node khi pod Pending)"
+# HPA thêm pod; hết chỗ thì pod Pending; autoscaler thấy Pending thì tăng ASG của node group (tối đa
+# max_size trong infra/eks.tf). Node vắng việc quá scale-down-unneeded-time thì bị rút (không dưới min_size).
+# Tên ServiceAccount phải khớp "kube-system:cluster-autoscaler" trong infra/iam_cluster_autoscaler.tf.
+helm upgrade --install cluster-autoscaler autoscaler/cluster-autoscaler \
+  --version "$CLUSTER_AUTOSCALER_CHART_VERSION" --namespace kube-system \
+  --set fullnameOverride=cluster-autoscaler \
+  --set autoDiscovery.clusterName="$CLUSTER_NAME" \
+  --set awsRegion="$AWS_REGION" \
+  --set rbac.serviceAccount.name=cluster-autoscaler \
+  --set "rbac.serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn=$CA_ROLE_ARN" \
+  --set extraArgs.v=2 \
+  --set extraArgs.expander=least-waste \
+  --set extraArgs.balance-similar-node-groups=true \
+  --set-string extraArgs.scale-down-unneeded-time=5m \
+  --set-string extraArgs.scale-down-delay-after-add=5m \
+  --set resources.requests.cpu=50m \
+  --set resources.requests.memory=128Mi \
+  --set resources.limits.memory=300Mi \
+  --wait --timeout 5m
+
+log "Cài External Secrets Operator $EXTERNAL_SECRETS_CHART_VERSION (đồng bộ bí mật từ AWS Secrets Manager)"
+# Chỉ operator có quyền AWS (IRSA, đọc đúng một secret); pod ứng dụng không có quyền AWS nào.
+# Tắt webhook và cert-controller (chỉ dùng để kiểm cú pháp manifest) cho đỡ 2 pod trên node t3.small.
+# Tên ServiceAccount phải khớp "external-secrets:external-secrets" trong infra/secrets_manager.tf.
+helm upgrade --install external-secrets external-secrets/external-secrets \
+  --version "$EXTERNAL_SECRETS_CHART_VERSION" --namespace external-secrets --create-namespace \
+  --set serviceAccount.name=external-secrets \
+  --set "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn=$ESO_ROLE_ARN" \
+  --set webhook.create=false \
+  --set certController.create=false \
+  --set resources.requests.cpu=20m \
+  --set resources.requests.memory=64Mi \
+  --set resources.limits.memory=256Mi \
+  --wait --timeout 5m
+
+# ---------- 5. Namespace, Secret (từ Secrets Manager), ConfigMap rds-ca ----------
 log "Tạo namespace $NAMESPACE"
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 # ALB Controller gắn readiness gate vào pod mới của namespace này: pod chỉ được tính là Ready khi
 # ALB đã thấy nó healthy, nên rolling update không gỡ pod cũ quá sớm.
 kubectl label namespace "$NAMESPACE" elbv2.k8s.aws/pod-readiness-gate-inject=enabled --overwrite
 
-if [ ! -f "$SECRETS_FILE" ]; then
-  log "Chưa có $SECRETS_FILE, tạo mới (khoá ngẫu nhiên; DB_USER/DB_PASSWORD lấy từ $INFRA_DIR/terraform.tfvars)"
-  TFVARS="$INFRA_DIR/terraform.tfvars"
-  [ -f "$TFVARS" ] || die "Không thấy $TFVARS để lấy DB_USER/DB_PASSWORD. Tự tạo $SECRETS_FILE gồm các dòng KEY=giá trị: DB_USER, DB_PASSWORD, SECRET_KEY, JWT_SECRET_KEY, ADMIN_USERNAME, ADMIN_PASSWORD."
-  tfvar() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\(.*\)\"[[:space:]]*$/\1/p" "$TFVARS" | head -n 1; }
-  DB_USER_VALUE="$(tfvar db_username)"
-  DB_PASSWORD_VALUE="$(tfvar db_password)"
-  [ -n "$DB_USER_VALUE" ] || DB_USER_VALUE="postgres" # mặc định của biến db_username
-  [ -n "$DB_PASSWORD_VALUE" ] || die "Không đọc được db_password trong $TFVARS"
-  umask 077 # file chứa bí mật: chỉ chủ sở hữu đọc được
-  {
-    echo "DB_USER=$DB_USER_VALUE"
-    echo "DB_PASSWORD=$DB_PASSWORD_VALUE"
-    echo "SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-    echo "JWT_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-    echo "ADMIN_USERNAME=admin"
-    echo "ADMIN_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
-  } > "$SECRETS_FILE"
-  echo "Đã tạo $SECRETS_FILE (không in giá trị). Mật khẩu admin nằm trong file này."
+log "Đồng bộ Secret app-secrets từ Secrets Manager ($APP_SECRET_NAME)"
+# Secret cũ do kubectl tạo (bản script trước) không có chủ: xoá để operator tạo lại và quản lý.
+# Pod đang chạy không bị ảnh hưởng vì đã nạp biến môi trường lúc khởi động.
+if kubectl -n "$NAMESPACE" get secret app-secrets > /dev/null 2>&1 \
+  && [ -z "$(kubectl -n "$NAMESPACE" get secret app-secrets \
+    -o jsonpath='{.metadata.ownerReferences[?(@.kind=="ExternalSecret")].name}' 2> /dev/null)" ]; then
+  echo "Secret app-secrets cũ không do External Secrets quản lý, xoá để tạo lại từ Secrets Manager"
+  kubectl -n "$NAMESPACE" delete secret app-secrets
 fi
-kubectl -n "$NAMESPACE" create secret generic app-secrets --from-env-file="$SECRETS_FILE" \
-  --dry-run=client -o yaml | kubectl apply -f -
+# SecretStore: đọc Secrets Manager bằng quyền IRSA của operator.
+# ExternalSecret: mỗi khoá trong JSON của secret thành một khoá của Secret app-secrets, đồng bộ lại mỗi giờ.
+kubectl apply -f - << EOF
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: aws-secrets-manager
+  namespace: $NAMESPACE
+spec:
+  provider:
+    aws:
+      service: SecretsManager
+      region: $AWS_REGION
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: app-secrets
+  namespace: $NAMESPACE
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: aws-secrets-manager
+    kind: SecretStore
+  target:
+    name: app-secrets
+    creationPolicy: Owner
+  dataFrom:
+    - extract:
+        key: $APP_SECRET_NAME
+EOF
+kubectl -n "$NAMESPACE" wait externalsecret/app-secrets --for=condition=Ready --timeout=120s \
+  || die "Chưa đồng bộ được app-secrets. Xem: kubectl -n $NAMESPACE describe externalsecret app-secrets; kubectl -n external-secrets logs deploy/external-secrets"
 
 log "Tạo ConfigMap rds-ca (CA bundle của RDS cho TLS verify-full)"
 CA_TMP="$(mktemp -d)"
@@ -250,7 +313,8 @@ else
   echo "Chưa thấy địa chỉ ALB sau ~6 phút. Xem log controller:"
   echo "  kubectl -n kube-system logs deploy/aws-load-balancer-controller"
 fi
-echo "Admin: tài khoản 'admin', mật khẩu trong $SECRETS_FILE"
+echo "Admin: tài khoản 'admin'. Xem mật khẩu (chỉ khi cần):"
+echo "  aws secretsmanager get-secret-value --secret-id $APP_SECRET_NAME --query SecretString --output text"
 
 # ---------- 8. Smoke test ----------
 SMOKE_FAILED=0
@@ -260,10 +324,12 @@ if [ -n "$ALB_HOST" ] && [ "$SKIP_SMOKE" -eq 0 ]; then
   # Nối thẳng tới ALB nhưng gửi và kiểm đúng tên miền, kể cả khi DNS chưa trỏ vào ALB
   if [ -n "$APP_HOST" ]; then SMOKE_ARGS+=(--connect-to "$APP_HOST:$PORT:$ALB_HOST:$PORT"); fi
   if [ -n "$SMOKE_CACERT" ]; then SMOKE_ARGS+=(--cacert "$SMOKE_CACERT"); fi
-  # Đọc thông tin admin trong subshell: không export ra môi trường của script, không in ra màn hình
+  # Đọc thông tin admin trong subshell: không export ra môi trường của script, không in ra màn hình.
+  # Lấy từ Secret app-secrets (bản đã đồng bộ), nên cũng kiểm luôn đường Secrets Manager -> cluster.
   (
-    ADMIN_USERNAME="$(sed -n 's/^ADMIN_USERNAME=//p' "$SECRETS_FILE" | head -n 1)"
-    ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' "$SECRETS_FILE" | head -n 1)"
+    secret_value() { kubectl -n "$NAMESPACE" get secret app-secrets -o "jsonpath={.data.$1}" | base64 -d; }
+    ADMIN_USERNAME="$(secret_value ADMIN_USERNAME)"
+    ADMIN_PASSWORD="$(secret_value ADMIN_PASSWORD)"
     export ADMIN_USERNAME ADMIN_PASSWORD
     bash "$SCRIPT_DIR/smoke-test.sh" "$APP_URL" --wait 420 "${SMOKE_ARGS[@]}"
   ) || SMOKE_FAILED=1

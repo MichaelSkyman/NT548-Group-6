@@ -67,6 +67,9 @@ module "eks" {
       ami_type       = "AL2023_x86_64_STANDARD"
       instance_types = [var.node_instance_type]
 
+      # Cluster Autoscaler (iam_cluster_autoscaler.tf, cài bằng deploy-eks.sh) đổi số node trong
+      # khoảng min_size..max_size: có pod Pending vì hết chỗ thì thêm node, node vắng việc thì rút.
+      # Module bỏ qua thay đổi desired_size, nên terraform apply không kéo số node về 2.
       min_size     = 2
       max_size     = 3
       desired_size = 2
