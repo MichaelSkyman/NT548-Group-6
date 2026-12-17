@@ -41,6 +41,7 @@ UNREACHABLE=0
 add_cost() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.4f", a + b }'; }
 mul_cost() { awk -v a="$1" -v n="$2" 'BEGIN { printf "%.4f", a * n }'; }
 
+# Truy vấn danh sách phải dạng [].[x]: với --output text, [].x in tất cả trên MỘT dòng nên đếm sai.
 # query REGION lệnh...: chạy aws, in kết quả dạng text; lỗi (hết quyền, region bị tắt) thì in "?".
 # Hàm này chạy trong $(...) (subshell) nên KHÔNG đếm lỗi ở đây: biến đếm sẽ mất khi subshell kết thúc.
 # Nơi gọi phải gọi note_unreachable để đếm ở shell chính.
@@ -52,7 +53,8 @@ query() {
     echo "?"
     return 0
   fi
-  printf '%s' "$out"
+  # AWS CLI trên Windows xuất CRLF
+  printf '%s' "$out" | tr -d '\r'
 }
 
 # note_unreachable TEXT: nếu kết quả là "?" thì đếm một truy vấn lỗi (gọi ở shell chính)
@@ -93,7 +95,7 @@ for region in $AUDIT_REGIONS; do
   printf '\n\033[1m== %s ==\033[0m\n' "$region"
 
   report "$region" "EKS cluster" "$RATE_EKS" \
-    "$(query "$region" eks list-clusters --query 'clusters[]')"
+    "$(query "$region" eks list-clusters --query 'clusters[].[@]')"
 
   report "$region" "EC2 đang chạy" "$RATE_EC2" \
     "$(query "$region" ec2 describe-instances \
@@ -103,16 +105,16 @@ for region in $AUDIT_REGIONS; do
   report "$region" "NAT Gateway" "$RATE_NAT" \
     "$(query "$region" ec2 describe-nat-gateways \
       --filter Name=state,Values=pending,available \
-      --query 'NatGateways[].NatGatewayId')"
+      --query 'NatGateways[].[NatGatewayId]')"
 
   report "$region" "Elastic IP" "$RATE_EIP" \
-    "$(query "$region" ec2 describe-addresses --query 'Addresses[].PublicIp')"
+    "$(query "$region" ec2 describe-addresses --query 'Addresses[].[PublicIp]')"
 
   report "$region" "Load Balancer (v2)" "$RATE_ALB" \
-    "$(query "$region" elbv2 describe-load-balancers --query 'LoadBalancers[].LoadBalancerName')"
+    "$(query "$region" elbv2 describe-load-balancers --query 'LoadBalancers[].[LoadBalancerName]')"
 
   report "$region" "Load Balancer (classic)" "$RATE_ALB" \
-    "$(query "$region" elb describe-load-balancers --query 'LoadBalancerDescriptions[].LoadBalancerName')"
+    "$(query "$region" elb describe-load-balancers --query 'LoadBalancerDescriptions[].[LoadBalancerName]')"
 
   report "$region" "RDS instance" "$RATE_RDS" \
     "$(query "$region" rds describe-db-instances \
@@ -134,12 +136,13 @@ for region in $AUDIT_REGIONS; do
   fi
 
   # Thông tin thêm, không tính vào tổng
-  ecr="$(query "$region" ecr describe-repositories --query 'repositories[].repositoryName')"
+  ecr="$(query "$region" ecr describe-repositories --query 'repositories[].[repositoryName]')"
   if ! note_unreachable "$ecr"; then
     printf '  %-22s %s (chỉ tốn phí lưu trữ)\n' "Repo ECR" "$(count "$ecr")"
   fi
-  logs="$(query "$region" logs describe-log-groups --log-group-name-prefix /aws/eks/ \
-    --query 'logGroups[].logGroupName')"
+  # MSYS_NO_PATHCONV: Git Bash đổi tham số bắt đầu bằng / thành đường dẫn Windows
+  logs="$(MSYS_NO_PATHCONV=1 query "$region" logs describe-log-groups --log-group-name-prefix /aws/eks/ \
+    --query 'logGroups[].[logGroupName]')"
   if ! note_unreachable "$logs"; then
     printf '  %-22s %s (tốn phí lưu log)\n' "Log group EKS" "$(count "$logs")"
   fi
