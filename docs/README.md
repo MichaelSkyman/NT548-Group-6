@@ -2,6 +2,8 @@
 
 Bắt đầu từ [README dự án](../README.md) để xem kiến trúc, cấu trúc thư mục, cách chạy bằng Compose, Kubernetes ở máy, EKS, CI/CD, chi phí và xử lý sự cố.
 
+Cần hiểu sâu cách repo hoạt động (để làm slide, thuyết trình): đọc [GIAI_THICH_REPO.md](GIAI_THICH_REPO.md). Tài liệu giải thích từng thư mục, các đoạn code chính, luồng deploy, bảo mật, kết quả kiểm chứng và câu hỏi hay gặp khi bảo vệ.
+
 | Nội dung | Tài liệu |
 |---|---|
 | API Flask, cấu hình, chạy và kiểm thử backend | [backend/README.md](../backend/README.md) |
