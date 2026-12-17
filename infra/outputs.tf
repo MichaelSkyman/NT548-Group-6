@@ -8,7 +8,7 @@ output "cluster_name" {
   value       = local.cluster_name
 }
 
-# Endpoint RDS (không kèm port) -> dùng cho ExternalName trong k8s/database-service.yaml
+# Endpoint RDS (không kèm port) -> dùng cho `config.DB_HOST` và `database.externalName` khi cài Helm chart
 output "rds_address" {
   description = "Địa chỉ RDS PostgreSQL (không kèm port)"
   value       = aws_db_instance.postgresql.address

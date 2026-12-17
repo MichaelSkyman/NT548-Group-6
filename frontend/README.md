@@ -21,7 +21,7 @@ Chạy `python -m database create-admin --username admin` từ `backend/` để 
 - ✅ **Kết nối frontend ↔ backend**: `api/client.js` + proxy `/api` (dev) / Ingress (prod).
 - ✅ **Tầng logic (headless hooks)**: data fetching, state quiz, đăng nhập, dashboard, CRUD admin — không dính giao diện.
 - ✅ **Đóng gói triển khai**: `Dockerfile` (multi-stage) + `nginx.conf` (SPA fallback, health check) + `.env.example`.
-- ✅ **Giao diện (UI) đầy đủ**: toàn bộ trang Guest + Admin đã dựng bằng **Tailwind CSS** theo bộ token trong `DESIGN.md` — không còn stub.
+- ✅ **Giao diện (UI) đầy đủ**: toàn bộ trang Guest + Admin đã dựng bằng **Tailwind CSS** theo bộ token thiết kế (Stitch) khai báo trong `tailwind.config.js` — không còn stub.
 
 ## Giao diện đã bổ sung (bản `feature-frontend`)
 
@@ -47,7 +47,7 @@ Dựng toàn bộ UI từ bản thiết kế, nối trực tiếp với các `ho
 
 **Hạ tầng UI thêm vào:**
 
-- **Tailwind CSS v3** + `@tailwindcss/forms` + PostCSS; **design tokens** (màu/typography/spacing/radius) lấy từ `DESIGN.md` trong `tailwind.config.js`.
+- **Tailwind CSS v3** + `@tailwindcss/forms` + PostCSS; **design tokens** (màu/typography/spacing/radius) khai báo trong `tailwind.config.js`.
 - Font **Geist** + **JetBrains Mono** + **Material Symbols** (nạp trong `index.html`).
 - **marked** + **dompurify** để render Markdown an toàn.
 - Component dùng chung: `Brand`, `Icon`, `StateBlock` (loading/error/empty), `guest/GuestFooter`, `quiz/QuizResult`.
@@ -71,7 +71,7 @@ frontend/
 ├─ .dockerignore
 ├─ .env.example           # Mẫu biến VITE_API_BASE
 ├─ vite.config.js         # Dev server (port 3000) + proxy /api -> backend :8000
-├─ tailwind.config.js     # Design tokens (theo DESIGN.md) + @tailwindcss/forms
+├─ tailwind.config.js     # Design tokens + @tailwindcss/forms
 ├─ postcss.config.js      # Tailwind + autoprefixer
 ├─ index.html             # Nạp font Geist / JetBrains Mono / Material Symbols
 └─ src/

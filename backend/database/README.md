@@ -14,7 +14,7 @@ Flask + PostgreSQL 15 cho mô hình Guest học/làm quiz tự do, Admin đăng 
 | `migrations/versions/` | Một chuỗi migration, có bước hòa giải schema backend cũ |
 | `seed.py` | Entry point tương thích, gọi chung seed; Admin phải cấu hình rõ |
 | `../compose.yaml` (từ repo root: `compose.yaml`) | PostgreSQL local và container CLI |
-| `../charts/devops-app/` (từ repo root: `charts/devops-app/`) | Helm chart triển khai, namespace devops-app |
+| `../k8s/helm-chart/` (từ repo root: `k8s/helm-chart/`) | Helm chart triển khai, namespace devops-app |
 
 Các đường dẫn ở cột đầu tính từ `backend/` trừ nơi ghi rõ repo root.
 
@@ -122,7 +122,7 @@ Migration có transaction và advisory lock. Backup và thử trên bản sao tr
 
 ## RDS / EKS
 
-Triển khai ứng dụng bằng [Helm chart](../../charts/devops-app/README.md) và `scripts/deploy-eks.sh` theo [README gốc](../../README.md#3-triển-khai-lên-aws-eks). Script lấy endpoint RDS và image ECR từ Terraform, tạo Secret `app-secrets` và ConfigMap CA, rồi cài chart. Backend và migration Job dùng `DB_SSLMODE=verify-full` với hostname RDS và CA. Các manifest trong `k8s/legacy/` không dùng để deploy.
+Triển khai ứng dụng bằng [Helm chart](../../k8s/helm-chart/README.md) và `scripts/deploy-eks.sh` theo [README gốc](../../README.md#3-triển-khai-lên-aws-eks). Script lấy endpoint RDS và image ECR từ Terraform, tạo Secret `app-secrets` và ConfigMap CA, rồi cài chart. Backend và migration Job dùng `DB_SSLMODE=verify-full` với hostname RDS và CA.
 
 Tham khảo: [Flask-SQLAlchemy Base](https://flask-sqlalchemy.palletsprojects.com/en/stable/models/), [SQLAlchemy URL](https://docs.sqlalchemy.org/en/20/core/engines.html), [Alembic](https://alembic.sqlalchemy.org/en/latest/tutorial.html), [RDS TLS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html), [PostgreSQL verify-full](https://www.postgresql.org/docs/15/libpq-ssl.html).
 

@@ -2,7 +2,7 @@
 
 Ứng dụng web 3 tầng (**React + Flask + PostgreSQL**) học DevOps theo mô hình *Guest học tự do / Admin quản trị nội dung*, được đóng gói bằng Docker, triển khai lên **AWS EKS** bằng **Terraform** (hạ tầng) và **Helm** (ứng dụng), có CI/CD bằng **GitHub Actions**.
 
-> **Trạng thái kiểm chứng.** Đã chạy và kiểm tra thật trên máy local: Docker Compose, Kubernetes của Docker Desktop (Helm chart, HPA, probe, hook migrate/seed), toàn bộ test, `terraform validate`. **Phần AWS (EKS, RDS, ALB, OIDC) mới được viết và kiểm cú pháp; chưa deploy thực tế.** Cập nhật mục này sau lần deploy đầu tiên.
+> **Trạng thái kiểm chứng (2026-12-17).** Ở máy: Docker Compose, cụm kind và Kubernetes của Docker Desktop (Helm chart, HPA, probe, hook migrate/seed, NetworkPolicy, HTTPS tự ký, Prometheus/Grafana), toàn bộ test. **Trên AWS: đã deploy thật lên EKS ngày 13/12/2026** bằng `deploy-eks.sh`: smoke test 19/19, NetworkPolicy 6/6, load test 28.327 request 0 lỗi (HPA backend tăng 2 lên 4 pod), image lỗi tự rollback; sau đó đã teardown. Chưa chạy thật: workflow CD trên GitHub (cần dựng lại hạ tầng và thêm secret `AWS_ROLE_ARN`). EKS chỉ chạy HTTP vì nhóm không có tên miền.
 
 ## Kiến trúc
 
@@ -29,22 +29,29 @@
 | Backend | Flask, SQLAlchemy, Alembic, gunicorn | `/api/health` (readiness), `/api/live` (liveness) |
 | Database | PostgreSQL 15 | Local: container. AWS: RDS trong subnet riêng |
 | Hạ tầng | Terraform | VPC 2 AZ, EKS 1.35, RDS, ECR, IAM (IRSA, GitHub OIDC), state trên S3 |
-| Triển khai | Helm chart `charts/devops-app` | Hook migrate (trước) và seed (sau), HPA, PDB, NetworkPolicy |
+| Triển khai | Helm chart `k8s/helm-chart` | Hook migrate (trước) và seed (sau), HPA, PDB, NetworkPolicy |
 | CI/CD | GitHub Actions | CI: test, lint, build, validate. CD: build, push ECR, `helm upgrade` |
 
 ## Cấu trúc repo
 
 ```
-backend/            Flask API, migrations (Alembic), CLI database, test
-frontend/           React + Vite, Dockerfile, nginx.conf (xem frontend/README.md)
-charts/devops-app/  Helm chart (values.yaml, values-local.yaml, values-eks.yaml)
-deploy/             compose/nginx.conf (proxy giả lập ALB), local/postgres.yaml (DB cho cluster local)
-infra/              Terraform: VPC, EKS, RDS, IAM...   (infra/bootstrap = bucket S3 chứa state)
-k8s/legacy/         Manifest thô cũ, đã thay bằng Helm chart (không dùng để deploy)
-scripts/            deploy-eks.sh, teardown-eks.sh
-.github/workflows/  ci.yml, cd.yml
-docs/               database-integration-review.md (báo cáo tích hợp các nhánh)
-compose.yaml        Chạy cả 3 tầng ở local
+backend/                        Flask API, migrations (Alembic), CLI database, test
+frontend/                       React + Vite, Dockerfile, nginx.conf (xem frontend/README.md)
+compose.yaml                    Chạy cả 3 tầng ở local bằng Docker Compose
+docker-compose/                 nginx.conf: proxy giả lập ALB cho Compose (/api -> backend, còn lại -> frontend)
+k8s/                            Mọi thứ chạy trên Kubernetes
+  helm-chart/                   Helm chart của app, dùng cho cả local, kind và EKS (values-local, values-kind, values-eks)
+    ci-test-values/             Giá trị giả chỉ để CI lint/render chart EKS, không dùng khi deploy
+  local-cluster/                Cluster kind ở máy và trong CI, để test và smoke test (scripts/local-up.sh)
+    kind/                       Cluster 3 node, Traefik (vai ALB), metrics-server, cert-manager
+    https-local-ca/             CA tự ký cho HTTPS ở local (local-up.sh --tls)
+    postgres/                   PostgreSQL chạy trong cluster local (thay cho RDS)
+  monitoring/                   Prometheus, Grafana, dashboard, cảnh báo (scripts/setup-monitoring.sh)
+infra/                          Terraform: VPC, EKS, RDS, ECR, IAM...  (infra/bootstrap = bucket S3 chứa state)
+scripts/                        deploy-eks.sh, teardown-eks.sh, local-up.sh, smoke-test.sh, loadtest.sh...
+.github/workflows/              ci-test-build-scan.yml (CI: test, build, quét bảo mật, e2e trên kind)
+                                cd-deploy-eks.yml (CD: build, push ECR, helm upgrade lên EKS)
+docs/                           Mục lục tài liệu, báo cáo tích hợp các nhánh
 ```
 
 ## 1. Chạy local bằng Docker Compose (nhanh nhất)
@@ -63,9 +70,42 @@ docker compose down        # dừng, giữ dữ liệu
 docker compose down -v     # dừng và xoá cả dữ liệu
 ```
 
-## 2. Chạy trên Kubernetes local (Docker Desktop) bằng Helm
+## 2. Chạy trên Kubernetes ở máy (kind, Docker Desktop)
 
-Cần: Docker Desktop (bật **Settings → Kubernetes**), `kubectl`, `helm` (3.14+).
+Dùng để thử Helm chart, HPA, NetworkPolicy và chạy smoke test mà không tốn tiền AWS. CI trên GitHub (job **Kubernetes e2e**) cũng dựng đúng cụm này. Cấu hình cụm nằm ở `k8s/local-cluster/`.
+
+Cần: Docker, `kubectl`, `helm` (3.14+), `curl`, `python3`; target mặc định cần thêm `kind` (trong PATH, ở `.tmp/bin/` hoặc biến `KIND`). Cụm kind tốn nhiều RAM: dừng Docker Compose (`docker compose stop`) trước khi bật.
+
+```bash
+bash scripts/local-up.sh                           # cụm kind 3 node -> http://localhost:8088
+bash scripts/local-up.sh --tls                     # thêm HTTPS (CA tự ký) -> https://devops.localhost:8443
+bash scripts/local-up.sh --target docker-desktop   # Kubernetes của Docker Desktop -> http://localhost
+
+bash scripts/smoke-test.sh http://localhost:8088   # kiểm nhanh toàn hệ thống
+bash scripts/netpol-test.sh                        # kiểm NetworkPolicy (mặc định context kind-nt548)
+
+bash scripts/local-down.sh                         # gỡ cụm kind, mất dữ liệu trong cụm
+```
+
+Script tự build image, cài Traefik (đóng vai ALB), metrics-server (cho HPA), PostgreSQL trong cụm (thay RDS), rồi cài chart với `values-kind.yaml` (kind) hoặc `values-local.yaml` (Docker Desktop). Secret của ứng dụng lấy từ `.env.k8s.local`; chưa có thì script tự sinh giá trị ngẫu nhiên. Kiểm tra: `kubectl -n devops-app get pods,hpa,ingress`.
+
+> **Vì sao dùng Traefik mà không dùng ingress-nginx?** Ingress NGINX đã ngừng bảo trì từ 03/2026 (không còn bản vá bảo mật).
+
+### Giám sát (Prometheus, Grafana)
+
+Cài sau khi ứng dụng đã chạy trên cụm. ServiceMonitor, cảnh báo và dashboard nằm ở `k8s/monitoring/`.
+
+```bash
+bash scripts/setup-monitoring.sh --context kind-nt548
+kubectl --context kind-nt548 -n monitoring port-forward service/monitoring-grafana 3000:80
+```
+
+Mở http://localhost:3000, dashboard **DevOps App**, tài khoản `admin`; mật khẩu sinh ngẫu nhiên, lấy bằng lệnh script in ra ở cuối. Grafana không có Ingress, chỉ vào được qua `port-forward`. Script cũng chạy được trên EKS (đổi `--context`), nhưng nhóm chỉ dùng ở máy để đỡ tài nguyên của 2 node `t3.small`. Gỡ: thêm `--uninstall`.
+
+<details>
+<summary>Làm tay từng bước trên Kubernetes của Docker Desktop (không dùng script)</summary>
+
+Bật **Settings → Kubernetes** trong Docker Desktop, rồi:
 
 ```bash
 # Ingress controller (Traefik) và metrics-server (cho HPA)
@@ -85,15 +125,14 @@ kubectl create namespace devops-app
 kubectl -n devops-app create secret generic app-secrets --from-env-file=.env.k8s.local
 
 # Database local (thay cho RDS) rồi ứng dụng
-kubectl apply -f deploy/local/postgres.yaml
-helm upgrade --install devops-app charts/devops-app -n devops-app \
-  -f charts/devops-app/values-local.yaml --wait --timeout 5m
+kubectl apply -f k8s/local-cluster/postgres/postgres.yaml
+helm upgrade --install devops-app k8s/helm-chart -n devops-app \
+  -f k8s/helm-chart/values-local.yaml --wait --timeout 5m
 ```
 
-Mở **http://localhost**. Kiểm tra: `kubectl -n devops-app get pods,hpa,ingress`.
-Gỡ: `helm uninstall devops-app -n devops-app && kubectl delete ns devops-app`.
+Mở **http://localhost**. Gỡ: `helm uninstall devops-app -n devops-app && kubectl delete ns devops-app`.
 
-> **Vì sao dùng Traefik mà không dùng ingress-nginx?** Ingress NGINX đã ngừng bảo trì từ 03/2026 (không còn bản vá bảo mật).
+</details>
 
 ## 3. Triển khai lên AWS EKS
 
@@ -122,6 +161,8 @@ bash scripts/deploy-eks.sh
 
 `deploy-eks.sh` chạy lại an toàn. Chỉ cập nhật image mà không cài lại add-on: `bash scripts/deploy-eks.sh --tag <tag>`; hoặc dùng workflow **CD** trên GitHub (xem mục CI/CD).
 
+**Địa chỉ để mở ứng dụng (demo):** cuối `deploy-eks.sh` in địa chỉ ALB dạng `http://k8s-devopsap-<...>.us-east-1.elb.amazonaws.com` (ALB cần 2-3 phút để tạo; gặp 503 thì chờ thêm 1-2 phút). Xem lại bất cứ lúc nào: `kubectl -n devops-app get ingress devops-app-ingress` (cột `ADDRESS`). Địa chỉ **đổi sau mỗi lần dựng lại cụm**, nên lấy địa chỉ mới trong ngày demo. Trang quản trị ở `/admin/login`.
+
 ### Công cụ kiểm tra và đo
 
 Tất cả đều là script bash trong `scripts/`, xem `--help` của từng script.
@@ -129,9 +170,10 @@ Tất cả đều là script bash trong `scripts/`, xem `--help` của từng sc
 | Script | Dùng khi nào |
 |---|---|
 | `bash scripts/preflight.sh --stage apply` | Trước `terraform apply`: kiểm công cụ, đăng nhập AWS, `terraform.tfvars` và `backend.hcl` đã điền, bucket state truy cập được |
-| `bash scripts/aws-audit.sh` | Trước khi bắt đầu và sau mỗi buổi: quét tài nguyên còn tính tiền ở hai region, ước lượng USD/giờ. Chỉ đọc, không xoá gì |
+| `bash scripts/aws-audit.sh` | Trước khi bắt đầu và sau mỗi buổi: quét tài nguyên còn tính tiền (mặc định `us-east-1` và `ap-southeast-1`, đổi bằng biến `AUDIT_REGIONS`), ước lượng USD/giờ. Chỉ đọc, không xoá gì |
 | `bash scripts/smoke-test.sh <url>` | Sau khi deploy: kiểm trang chủ, health, topic, quiz không lộ đáp án, phân quyền, đăng nhập admin (đặt `ADMIN_USERNAME` và `ADMIN_PASSWORD` nếu muốn). Dùng được với Compose (`http://localhost:8080`), cluster local (`http://localhost`) và ALB |
-| `bash scripts/loadtest.sh <url>` | Minh chứng HPA: sinh tải bằng k6 và lưu dòng thời gian HPA vào `docs/images/`. Chạy ngắn trên EKS vì tải kéo thêm pod và có thể cần thêm node |
+| `bash scripts/netpol-test.sh --context <ctx> --base-url <url>` | Kiểm NetworkPolicy bằng pod tạm: nguồn lạ bị chặn, đường đi hợp lệ vẫn thông |
+| `bash scripts/loadtest.sh <url>` | Minh chứng HPA: sinh tải bằng k6 và lưu dòng thời gian HPA vào `docs/images/`. Cụm EKS cố định 2 node, **không tự thêm node**: pod vượt sức chứa sẽ ở trạng thái Pending, nên chạy ngắn |
 
 `deploy-eks.sh` tự gọi `preflight.sh` ở đầu và `smoke-test.sh` ở cuối.
 
@@ -145,8 +187,8 @@ Script xoá Ingress, **chờ ALB biến mất**, gỡ ALB Controller rồi mới
 
 ## 4. CI/CD (GitHub Actions)
 
-- **CI** (`ci.yml`, mỗi Pull Request và push lên `main`): pytest với PostgreSQL thật, lint và build frontend, build 2 image Docker, `terraform fmt/validate`, `helm lint` và `kubeconform`, `docker compose config`.
-- **CD** (`cd.yml`, chạy tay hoặc khi bật biến `DEPLOY_ENABLED=true`): đăng nhập AWS bằng **OIDC** (không lưu access key), build và push image lên ECR theo commit SHA, `helm upgrade --atomic` (lỗi thì tự rollback). Chỉ **nâng cấp** release đã được cài bằng `deploy-eks.sh`.
+- **CI** (`ci-test-build-scan.yml`, mỗi Pull Request, push lên `main` hoặc bấm tay): pytest với PostgreSQL thật; lint và build frontend; build 2 image Docker; `terraform fmt/validate`; `helm lint`, helm-unittest và `kubeconform`; shellcheck; `docker compose config`; dựng cụm kind (`k8s/local-cluster/`) để chạy smoke test và kiểm NetworkPolicy; quét bí mật (gitleaks) và lỗ hổng image (Trivy).
+- **CD** (`cd-deploy-eks.yml`, chạy tay hoặc khi bật biến `DEPLOY_ENABLED=true`): đăng nhập AWS bằng **OIDC** (không lưu access key), build và push image lên ECR theo commit SHA, `helm upgrade --atomic` (lỗi thì tự rollback). Chỉ **nâng cấp** release đã được cài bằng `deploy-eks.sh`.
 - Cần GitHub Secret `AWS_ROLE_ARN` = output `github_actions_role_arn` của Terraform.
 
 ## Chi phí ước lượng (us-east-1)
@@ -188,12 +230,12 @@ Một buổi 4 giờ khoảng 1 USD; **bỏ quên cả tháng khoảng 175 USD**
 
 ## Ảnh minh chứng
 
-> TODO: chụp sau lần deploy thật và lưu vào `docs/images/`.
+Lưu trong `docs/images/`. Đã có: sơ đồ kiến trúc (`architecture.png`, `architecture.svg`), ảnh các màn hình giao diện (`ui-*.png`, gồm bản mobile, chụp ngày 17/12 từ bản chạy bằng Docker Compose với dữ liệu seed) và kết quả load test trên EKS ngày 13/12 (`loadtest-20261213-110539.txt`).
 
 - [ ] `terraform apply` thành công (danh sách tài nguyên)
 - [ ] `kubectl get nodes,pods,hpa,ingress -n devops-app`
 - [ ] Trang web mở qua địa chỉ ALB (trang chủ, quiz, trang admin)
-- [ ] HPA tự tăng số pod khi chạy tải
+- [x] HPA tự tăng số pod khi chạy tải (`loadtest-20261213-110539.txt`: backend 2 lên 4 pod, 0 request lỗi)
 - [ ] Pipeline CI xanh và CD thành công trên GitHub Actions
 - [ ] Màn hình Billing/Budgets và kết quả `teardown-eks.sh` (không còn tài nguyên)
 
@@ -203,5 +245,5 @@ Một buổi 4 giờ khoảng 1 USD; **bỏ quên cả tháng khoảng 175 USD**
 - [backend/README.md](backend/README.md): API, cấu hình và kiểm thử backend
 - [backend/database/README.md](backend/database/README.md): database, migration, tài khoản admin
 - [frontend/README.md](frontend/README.md): chi tiết frontend
-- [charts/devops-app/README.md](charts/devops-app/README.md): Helm chart và values
+- [k8s/helm-chart/README.md](k8s/helm-chart/README.md): Helm chart và values
 - [infra/README.md](infra/README.md): hạ tầng Terraform
