@@ -10,7 +10,6 @@ Bắt đầu từ [README dự án](../README.md) để xem kiến trúc, cấu 
 | Helm chart và các file values (local, kind, EKS) | [k8s/helm-chart/README.md](../k8s/helm-chart/README.md) |
 | Cụm Kubernetes ở máy (kind) và giám sát Prometheus/Grafana | [README dự án, mục 2](../README.md#2-chạy-trên-kubernetes-ở-máy-kind-docker-desktop) |
 | Terraform, state và tài nguyên AWS | [infra/README.md](../infra/README.md) |
-| Ảnh minh chứng (kiến trúc, giao diện, load test) | [images/](images/) |
 | Lịch sử hòa giải database giữa các nhánh | [database-integration-review.md](database-integration-review.md) |
 
 ## Trạng thái xác minh

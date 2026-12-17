@@ -173,7 +173,7 @@ Tất cả đều là script bash trong `scripts/`, xem `--help` của từng sc
 | `bash scripts/aws-audit.sh` | Trước khi bắt đầu và sau mỗi buổi: quét tài nguyên còn tính tiền (mặc định `us-east-1` và `ap-southeast-1`, đổi bằng biến `AUDIT_REGIONS`), ước lượng USD/giờ. Chỉ đọc, không xoá gì |
 | `bash scripts/smoke-test.sh <url>` | Sau khi deploy: kiểm trang chủ, health, topic, quiz không lộ đáp án, phân quyền, đăng nhập admin (đặt `ADMIN_USERNAME` và `ADMIN_PASSWORD` nếu muốn). Dùng được với Compose (`http://localhost:8080`), cluster local (`http://localhost`) và ALB |
 | `bash scripts/netpol-test.sh --context <ctx> --base-url <url>` | Kiểm NetworkPolicy bằng pod tạm: nguồn lạ bị chặn, đường đi hợp lệ vẫn thông |
-| `bash scripts/loadtest.sh <url>` | Minh chứng HPA: sinh tải bằng k6 và lưu dòng thời gian HPA vào `docs/images/`. Cụm EKS cố định 2 node, **không tự thêm node**: pod vượt sức chứa sẽ ở trạng thái Pending, nên chạy ngắn |
+| `bash scripts/loadtest.sh <url>` | Minh chứng HPA: sinh tải bằng k6 và lưu dòng thời gian HPA vào `.tmp/loadtest/` (không commit). Cụm EKS cố định 2 node, **không tự thêm node**: pod vượt sức chứa sẽ ở trạng thái Pending, nên chạy ngắn |
 
 `deploy-eks.sh` tự gọi `preflight.sh` ở đầu và `smoke-test.sh` ở cuối.
 
@@ -230,12 +230,12 @@ Một buổi 4 giờ khoảng 1 USD; **bỏ quên cả tháng khoảng 175 USD**
 
 ## Ảnh minh chứng
 
-Lưu trong `docs/images/`. Đã có: sơ đồ kiến trúc (`architecture.png`, `architecture.svg`), ảnh các màn hình giao diện (`ui-*.png`, gồm bản mobile, chụp ngày 17/12 từ bản chạy bằng Docker Compose với dữ liệu seed) và kết quả load test trên EKS ngày 13/12 (`loadtest-20261213-110539.txt`).
+Ảnh minh chứng chưa nằm trong repo; sẽ được làm lại. Checklist dưới đây dùng để theo dõi khi demo.
 
 - [ ] `terraform apply` thành công (danh sách tài nguyên)
 - [ ] `kubectl get nodes,pods,hpa,ingress -n devops-app`
 - [ ] Trang web mở qua địa chỉ ALB (trang chủ, quiz, trang admin)
-- [x] HPA tự tăng số pod khi chạy tải (`loadtest-20261213-110539.txt`: backend 2 lên 4 pod, 0 request lỗi)
+- [x] HPA tự tăng số pod khi chạy tải (ngày 13/12: backend 2 lên 4 pod, 0 request lỗi; số liệu không còn trong repo)
 - [ ] Pipeline CI xanh và CD thành công trên GitHub Actions
 - [ ] Màn hình Billing/Budgets và kết quả `teardown-eks.sh` (không còn tài nguyên)
 

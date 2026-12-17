@@ -7,7 +7,7 @@
 #   --duration T    thời gian chạy, kiểu k6: 90s, 3m ... (mặc định 3m)
 #   --namespace NS  namespace chứa HPA để theo dõi (mặc định devops-app)
 #   --context CTX   context kubectl của cluster đang chịu tải (mặc định: context hiện tại)
-#   --out-dir DIR   nơi lưu báo cáo (mặc định docs/images)
+#   --out-dir DIR   nơi lưu báo cáo (mặc định .tmp/loadtest, không commit)
 #   --no-hpa        không theo dõi HPA (khi không có kubectl hoặc không có quyền)
 # Cần: docker (chạy image k6), và kubectl nếu muốn theo dõi HPA.
 #
@@ -20,7 +20,7 @@ VUS=60
 DURATION="3m"
 NAMESPACE="devops-app"
 CONTEXT=""
-OUT_DIR="docs/images"
+OUT_DIR=".tmp/loadtest"
 WATCH_HPA=1
 BASE_URL=""
 
