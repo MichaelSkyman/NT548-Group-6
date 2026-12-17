@@ -26,6 +26,9 @@ spec:
       annotations:
         # Đổi cấu hình => pod được tạo lại để nhận biến môi trường mới.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        # emptyDir /tmp chỉ chứa file tạm: cho Cluster Autoscaler dời pod để rút node vắng việc.
+        # Thiếu dòng này, node có pod dùng emptyDir bị coi là "có dữ liệu cục bộ" và không bao giờ bị rút.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "true"
     spec:
       # Ứng dụng không gọi Kubernetes API nên không cần token trong pod.
       automountServiceAccountToken: false

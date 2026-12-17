@@ -23,6 +23,9 @@ spec:
     metadata:
       labels:
         app: frontend
+      annotations:
+        # emptyDir /tmp chỉ chứa file tạm: cho Cluster Autoscaler dời pod để rút node vắng việc
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "true"
     spec:
       # Ứng dụng không gọi Kubernetes API nên không cần token trong pod.
       automountServiceAccountToken: false
