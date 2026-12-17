@@ -35,9 +35,9 @@ export default function ArchitecturePage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           {/* Client */}
-          <FlowCard className="lg:col-span-2" icon="person" tone="text-indigo-600" kicker="Client" title="Trình duyệt" sub="HTTPS / TLS 1.3" chip="Port 443 / 80" />
-          {/* Route 53 */}
-          <FlowCard className="lg:col-span-2" icon="public" tone="text-blue-600" kicker="Amazon Route 53" title="DNS Routing" sub="ALIAS → ALB DNS" chip="devopslearn.io" />
+          <FlowCard className="lg:col-span-2" icon="person" tone="text-indigo-600" kicker="Client" title="Trình duyệt" sub="HTTP" chip="Port 80" />
+          {/* DNS */}
+          <FlowCard className="lg:col-span-2" icon="public" tone="text-blue-600" kicker="DNS" title="Địa chỉ của ALB" sub="AWS cấp sẵn" chip="*.elb.amazonaws.com" />
 
           {/* VPC */}
           <div className="lg:col-span-8 rounded-2xl border-2 border-slate-300 bg-slate-50/70 p-5 flex flex-col gap-4">
@@ -59,7 +59,7 @@ export default function ArchitecturePage() {
                     <Icon name="shield" className="text-blue-600 text-base" />
                   </div>
                   <div className="text-[11px] bg-blue-50/60 text-blue-900 p-1.5 rounded font-mono border border-blue-100">
-                    <strong>Rule:</strong> Inbound 80/443 từ Internet (0.0.0.0/0)
+                    <strong>Rule:</strong> Inbound 80 từ Internet (0.0.0.0/0)
                   </div>
                   <div className="p-2 rounded bg-slate-50 border border-slate-200 flex items-start gap-2">
                     <Icon name="account_tree" className="text-blue-600 text-xl mt-0.5" />
@@ -79,7 +79,7 @@ export default function ArchitecturePage() {
                     <Icon name="shield" className="text-indigo-600 text-base" />
                   </div>
                   <div className="text-[11px] bg-indigo-50 text-indigo-900 p-1.5 rounded font-mono border border-indigo-100">
-                    <strong>Rule:</strong> Inbound CHỈ từ ALB SG
+                    <strong>NetworkPolicy:</strong> backend chỉ nhận từ subnet ALB và pod frontend
                   </div>
                   <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
                     <Icon name="hub" className="text-base text-indigo-600" /> Amazon EKS Worker Nodes
@@ -97,13 +97,13 @@ export default function ArchitecturePage() {
                     <Icon name="shield" className="text-emerald-700 text-base" />
                   </div>
                   <div className="text-[11px] bg-emerald-50 text-emerald-950 p-1.5 rounded font-mono border border-emerald-100">
-                    <strong>Rule:</strong> Inbound 5432 CHỈ từ EKS Node SG
+                    <strong>Rule:</strong> Inbound 5432 CHỈ từ dải IP subnet app
                   </div>
                   <div className="p-2 rounded bg-slate-50 border border-slate-200 flex items-center gap-2">
                     <Icon name="database" className="text-emerald-700 text-xl" />
                     <div>
                       <div className="text-xs font-bold text-slate-900">Amazon RDS PostgreSQL</div>
-                      <div className="text-[10px] text-slate-500">Managed &amp; Multi-AZ</div>
+                      <div className="text-[10px] text-slate-500">Managed, 1 instance (Single-AZ)</div>
                     </div>
                   </div>
                 </div>

@@ -123,7 +123,7 @@ export default function SystemStatusPage() {
             <span className="text-outline">•</span>
             <span>Expose qua <strong className="text-on-surface">ALB</strong></span>
             <span className="text-outline">•</span>
-            <span>DNS bởi <strong className="text-on-surface">Route 53</strong></span>
+            <span>Truy cập qua <strong className="text-on-surface">địa chỉ DNS của ALB</strong></span>
           </span>
         </div>
       </div>
