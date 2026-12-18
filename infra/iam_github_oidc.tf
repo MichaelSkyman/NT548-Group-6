@@ -16,6 +16,32 @@ variable "github_branch" {
   default     = "main"
 }
 
+# GitHub (từ 2026) có thể gửi "sub" kèm ID cố định của chủ repo và repo, dạng
+# repo:<owner>@<owner_id>/<name>@<repo_id>:ref:refs/heads/<nhánh>. Lần chạy CD đầu (18/12) bị AWS
+# từ chối vì trust policy chỉ có dạng cũ repo:<owner>/<name>:... Hai ID này công khai, lấy bằng:
+#   curl -s https://api.github.com/repos/<owner>/<name>   (trường id và owner.id)
+variable "github_owner_id" {
+  description = "ID số của tài khoản chủ repo GitHub (owner.id)"
+  type        = string
+  default     = "181224998"
+}
+
+variable "github_repo_id" {
+  description = "ID số của repo GitHub (id)"
+  type        = string
+  default     = "1390968131"
+}
+
+locals {
+  github_owner = split("/", var.github_repo)[0]
+  github_name  = split("/", var.github_repo)[1]
+  # Cả hai dạng đều khớp tuyệt đối với đúng một repo và một nhánh.
+  github_subs = [
+    "repo:${var.github_repo}:ref:refs/heads/${var.github_branch}",
+    "repo:${local.github_owner}@${var.github_owner_id}/${local.github_name}@${var.github_repo_id}:ref:refs/heads/${var.github_branch}",
+  ]
+}
+
 data "aws_caller_identity" "current" {}
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -45,7 +71,7 @@ data "aws_iam_policy_document" "github_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/${var.github_branch}"]
+      values   = local.github_subs
     }
   }
 }
